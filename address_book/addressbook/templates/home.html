@@ -11,6 +11,14 @@
 </div>
 {% endif %}
 
+{% if hidden_count %}
+<a class="card row" href="{{ base }}/review/hidden" style="color:inherit">
+  <span style="font-size:1.4rem">🗂️</span>
+  <div class="grow"><b>{{ hidden_count }} hidden row{{ 's' if hidden_count != 1 }} to review</b><br><small>Hidden in your spreadsheet, so imported as archived. Keep or archive each one</small></div>
+  <span class="muted">›</span>
+</a>
+{% endif %}
+
 {% if checks %}
 <a class="card row" href="{{ base }}/households?check=1" style="color:inherit">
   <span style="font-size:1.4rem">🔎</span>

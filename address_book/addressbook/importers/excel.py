@@ -100,14 +100,20 @@ def suggest_field(header: str) -> str:
 
 
 # ------------------------------------------------------------- reading
-def read_file(filename: str, data: bytes) -> dict[str, list[list]]:
-    """Return {sheet name: rows} with raw cell values."""
+def read_file(filename: str, data: bytes) -> tuple[dict[str, list[list]], dict[str, list[int]]]:
+    """Return ({sheet name: rows}, {sheet name: hidden row numbers}).
+
+    Row numbers are 1-based, as Excel shows them. Rows are hidden by a filter or
+    by hand; either way they're imported separately (archived, for review).
+    """
     if filename.lower().endswith(".csv"):
         text = data.decode("utf-8-sig", errors="replace")
-        return {"CSV": [list(r) for r in csv.reader(io.StringIO(text))]}
-    wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=True)
-    sheets = {}
+        return {"CSV": [list(r) for r in csv.reader(io.StringIO(text))]}, {"CSV": []}
+    wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
+    sheets, hidden = {}, {}
     for ws in wb.worksheets:
+        if ws.sheet_state != "visible" and len(wb.worksheets) > 1:
+            continue
         rows = []
         for r in ws.iter_rows(values_only=True):
             rows.append(list(r))
@@ -116,7 +122,8 @@ def read_file(filename: str, data: bytes) -> dict[str, list[list]]:
         while rows and not any(v not in (None, "") for v in rows[-1]):
             rows.pop()
         sheets[ws.title] = rows
-    return sheets
+        hidden[ws.title] = sorted(n for n, d in ws.row_dimensions.items() if d.hidden and n <= len(rows))
+    return sheets, hidden
 
 
 def default_mapping(headers: list) -> list[str]:
@@ -202,8 +209,10 @@ def _parse_address(lines: list[str], postcode_val: str, town_val: str, county_va
     return addr, issues
 
 
-def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[dict]) -> dict:
-    """Turn sheet rows into import candidates. header_row is 0-based."""
+def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[dict],
+          hidden_rows: list[int] | None = None) -> dict:
+    """Turn sheet rows into import candidates. header_row is 0-based; hidden_rows are 1-based."""
+    hidden_set = set(hidden_rows or [])
     headers = [_text(h) for h in rows[header_row]]
     data_rows = [(i + 1, r) for i, r in enumerate(rows) if i > header_row
                  and any(_text(v) for v in r)]
@@ -286,6 +295,7 @@ def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[
         out.append({
             "row": excel_row,
             "include": dup is None,
+            "hidden": excel_row in hidden_set,
             "duplicate_of": dup,
             "label_name": label,
             "surname": surname,
@@ -333,11 +343,16 @@ def commit(conn, user: audit.User, parsed: dict, filename: str, edits: dict[int,
     flagged = 0
     for r in rows:
         tags = [repo.CHECK_TAG] if r["issues"] else []
-        flagged += bool(r["issues"])
+        archive = bool(r.get("hidden")) and edits.get(r["row"], {}).get("archive", True)
+        if archive:
+            tags.append(repo.HIDDEN_TAG)  # imported out of the way, for a quick review
+        else:
+            flagged += bool(r["issues"])
         hid = repo.create_household(conn, batch, {
             "display_name": r["display_name"], "label_name": r["label_name"], "surname": r["surname"],
             "phone": r["phone"], "email": r["email"], "tags": repo.tags_text(tags),
             "notes": r["notes"], "xmas_on_list": int(r["xmas_on_list"]), "xmas_method": r["xmas_method"],
+            "archived": int(archive),
         }, r["address"], r["members"])
         for y, h in r["history"].items():
             if not (h.get("sent") or h.get("received")):

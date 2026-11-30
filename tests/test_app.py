@@ -183,3 +183,42 @@ def test_settings_and_posting_override(client, conn):
                                                  "new_date": "2026-12-02"})
     row = conn.execute("SELECT * FROM posting_dates WHERE key='Australia'").fetchone()
     assert row["source"] == "manual" and row["date"] == "2026-12-02"
+
+
+def test_hidden_rows_import_archived_for_review(client, conn):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Title", "Initial", "LastName", "Add1", "Add2", "PostCode", "SendXmasCard?", "XmasCardTransport",
+               "Sent 2021", "Notes"])
+    ws.append(["Mr", "A", "Shown", "1 Road", "Town", "AB1 2DE", True, "Post", 1, "Al"])
+    ws.append(["Mrs", "B", "Hiddenone", "2 Road", "Town", "AB1 2DE", False, None, 1, "Bea"])
+    ws.append(["Mrs", "C", "Hiddentwo", "3 Road", "Town", "AB1 2DE", False, None, None, "Cy"])
+    ws.row_dimensions[3].hidden = True
+    ws.row_dimensions[4].hidden = True
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = client.post("/import/excel", files={"file": ("list.xlsx", buf.getvalue())})
+    sid = re.search(r"/import/excel/(\d+)/map", str(r.url)).group(1)
+    form = {"sheet": "Sheet", "header_row": "0"}
+    for name, opts in re.findall(r'name="(col_\d+)"[^>]*>(.*?)</select>', r.text, re.S):
+        form[name] = re.search(r'value="(\w+)" selected', opts).group(1)
+    r = client.post(f"/import/excel/{sid}/map", data=form)
+    assert "Hidden in your spreadsheet" in r.text and 'name="archive_3"' in r.text
+    # untick "archive" for row 4 only: it imports as normal
+    data = {f"present_{n}": "1" for n in (2, 3, 4)}
+    data.update({f"include_{n}": "1" for n in (2, 3, 4)})
+    data["archive_3"] = "1"
+    r = client.post(f"/import/excel/{sid}/commit", data=data)
+    assert "Review hidden rows" in r.text and "Hiddenone" not in client.get("/households").text
+    rows = {r["surname"]: dict(r) for r in conn.execute("SELECT * FROM households")}
+    assert rows["Hiddenone"]["archived"] == 1 and "Hidden in spreadsheet" in rows["Hiddenone"]["tags"]
+    assert rows["Hiddentwo"]["archived"] == 0 and rows["Shown"]["archived"] == 0
+    # Christmas history is still kept for the archived household
+    assert conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE household_id=?",
+                        (rows["Hiddenone"]["id"],)).fetchone()[0] == 1
+    # review: keep it
+    client.post(f"/households/{rows['Hiddenone']['id']}/hidden-review", data={"action": "keep"})
+    h = conn.execute("SELECT * FROM households WHERE id=?", (rows["Hiddenone"]["id"],)).fetchone()
+    assert h["archived"] == 0 and "Hidden in spreadsheet" not in h["tags"]
+    assert "All reviewed" in client.get("/review/hidden").text

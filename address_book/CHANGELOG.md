@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Rows hidden in the Excel sheet (e.g. by a filter) are shown separately in the import preview and imported as archived, unless you untick "Archive it"
+- New quick review page for those rows: Keep, Archive or Delete each one, or archive all the rest. It's linked from the home page
+
 ## 0.1.1
 
 Import fixes:

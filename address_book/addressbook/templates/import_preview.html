@@ -1,30 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Import preview · Address Book{% endblock %}
+
+
+
 {% block content %}
-<p><a href="{{ base }}/import/excel/{{ s.id }}/map">‹ Change column matching</a></p>
-<h1>Preview: {{ total }} households</h1>
-<div class="stats">
-  <div class="stat"><b>{{ total - flagged }}</b><small>look fine</small></div>
-  <div class="stat"><b>{{ flagged }}</b><small>to check</small></div>
-  {% if dupes %}<div class="stat"><b>{{ dupes }}</b><small>already here (skipped)</small></div>{% endif %}
-  <div class="stat"><b>{{ years | length }}</b><small>Christmas years</small></div>
-</div>
-<p class="muted">Flagged rows are still imported, tagged “{{ CHECK_TAG }}” so you can tidy them afterwards. You can fix the envelope name or family members here. In the family list, write <code>(d)</code> after someone who has passed away and <code>(dog)</code>, <code>(cat)</code> and so on after a pet.</p>
-{% if years %}<p class="muted">Christmas history: {% for y, t in years.items() %}{{ y }} ({{ 'sent' if t.sent }}{{ ' & ' if t.sent and t.received }}{{ 'received' if t.received }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
-<div class="chips">
-  <a href="?show=all" class="{{ 'on' if show == 'all' }}">All {{ total }}</a>
-  <a href="?show=issues" class="{{ 'on' if show == 'issues' }}">To check {{ flagged }}</a>
-</div>
-<form method="post" action="{{ base }}/import/excel/{{ s.id }}/commit">
-<div class="card table-wrap" style="padding:4px 8px">
-<table>
-  <tr><th>✓</th><th>Envelope name &amp; family</th><th>Address</th><th>Christmas</th></tr>
-  {% for r in rows %}
+{% macro preview_row(r) %}
   <tr class="{{ 'flagged' if r.issues }} {{ 'skipped' if not r.include }}">
     <td><input type="hidden" name="present_{{ r.row }}" value="1"><input type="checkbox" name="include_{{ r.row }}" value="1" {{ 'checked' if r.include }} aria-label="Import row {{ r.row }}"><br><small class="muted">#{{ r.row }}</small></td>
     <td>
       <input type="text" name="label_{{ r.row }}" value="{{ r.label_name }}" aria-label="Envelope name">
       <input type="text" name="members_{{ r.row }}" value="{{ r.members_text }}" aria-label="Family members" style="margin-top:4px" placeholder="No family members">
+      {% if r.hidden %}
+      <label class="check" style="margin:6px 0 0;font-weight:400"><input type="checkbox" name="archive_{{ r.row }}" value="1" checked> <small>Archive it (untick to import as normal)</small></label>
+      {% endif %}
       {% if r.duplicate_of %}<div><small class="badge">Already in the address book, so skipped</small></div>{% endif %}
       {% if r.issues %}<ul class="issues">{% for i in r.issues %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
     </td>
@@ -33,9 +21,42 @@
       {% set sent = r.history.items() | selectattr('1.sent') | map(attribute='0') | list %}
       {% if sent %}<span class="muted">sent {{ sent | join(', ') }}</span>{% endif %}</small></td>
   </tr>
-  {% endfor %}
+{% endmacro %}
+<p><a href="{{ base }}/import/excel/{{ s.id }}/map">‹ Change column matching</a></p>
+<h1>Preview: {{ total }} households</h1>
+<div class="stats">
+  <div class="stat"><b>{{ total - flagged - hidden_count }}</b><small>look fine</small></div>
+  <div class="stat"><b>{{ flagged }}</b><small>to check</small></div>
+  {% if hidden_count %}<div class="stat"><b>{{ hidden_count }}</b><small>hidden rows</small></div>{% endif %}
+  {% if dupes %}<div class="stat"><b>{{ dupes }}</b><small>already here (skipped)</small></div>{% endif %}
+</div>
+<p class="muted">Flagged rows are still imported, tagged “{{ CHECK_TAG }}” so you can tidy them afterwards. You can fix the envelope name or family members here. In the family list, write <code>(d)</code> after someone who has passed away and <code>(dog)</code>, <code>(cat)</code> and so on after a pet. Several can share a bracket: <code>(dog, d)</code>.</p>
+{% if years %}<p class="muted">Christmas history: {% for y, t in years.items() %}{{ y }} ({{ 'sent' if t.sent }}{{ ' & ' if t.sent and t.received }}{{ 'received' if t.received }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+<div class="chips">
+  <a href="?show=all" class="{{ 'on' if show == 'all' }}">All {{ total }}</a>
+  <a href="?show=issues" class="{{ 'on' if show == 'issues' }}">To check {{ flagged }}</a>
+  {% if hidden_count %}<a href="?show=hidden" class="{{ 'on' if show == 'hidden' }}">Hidden {{ hidden_count }}</a>{% endif %}
+</div>
+<form method="post" action="{{ base }}/import/excel/{{ s.id }}/commit">
+{% if visible %}
+<div class="card table-wrap" style="padding:4px 8px">
+<table>
+  <tr><th>✓</th><th>Envelope name &amp; family</th><th>Address</th><th>Christmas</th></tr>
+  {% for r in visible %}{{ preview_row(r) }}{% endfor %}
 </table>
 </div>
+{% endif %}
+
+{% if hidden %}
+<h2>Hidden in your spreadsheet <small class="muted">{{ hidden | length }}</small></h2>
+<p class="muted">These rows were hidden in Excel, usually by a filter. On the assumption they're not needed, they'll be imported as <b>archived</b>: kept on record with their Christmas history, but out of your lists and off the card list. Afterwards you'll get a quick review page to keep, archive or delete each one. Untick “Archive it” for any you already know you want.</p>
+<div class="card table-wrap" style="padding:4px 8px">
+<table>
+  <tr><th>✓</th><th>Envelope name &amp; family</th><th>Address</th><th>Christmas</th></tr>
+  {% for r in hidden %}{{ preview_row(r) }}{% endfor %}
+</table>
+</div>
+{% endif %}
 <button class="primary block" data-confirm="Import now? You can undo the whole import from History.">Import {{ total - dupes }} households</button>
 </form>
 {% endblock %}
