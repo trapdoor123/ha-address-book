@@ -84,10 +84,8 @@ def home(request: Request, conn=Depends(get_db)):
     counts = conn.execute(
         "SELECT COUNT(*) AS total, SUM(CASE WHEN tags LIKE ? THEN 1 ELSE 0 END) AS checks"
         " FROM households WHERE deleted_at IS NULL AND archived=0", (f"%{repo.CHECK_TAG}%",)).fetchone()
-    hidden_count = conn.execute("SELECT COUNT(*) FROM households WHERE deleted_at IS NULL AND tags LIKE ?",
-                                (f"%{repo.HIDDEN_TAG}%",)).fetchone()[0]
     return render(request, "home.html", year=year, xmas=xmas, upcoming=upcoming,
-                  total=counts["total"] or 0, checks=counts["checks"] or 0, hidden_count=hidden_count,
+                  total=counts["total"] or 0, checks=counts["checks"] or 0,
                   show_start=today.month in (9, 10, 11, 12))
 
 
@@ -274,49 +272,3 @@ def member_delete(request: Request, mid: int, conn=Depends(get_db)):
         audit.soft_delete(conn, batch, "members", mid)
     return redirect(request, f"/households/{m['household_id']}?suggest=1",
                     f"Removed {m['first_name']} (it's in the Bin if that was a mistake)")
-
-
-# ------------------------------------------------- review hidden import rows
-def _hidden_households(conn) -> list[dict]:
-    rows = [h for h in repo.all_households(conn)
-            if repo.HIDDEN_TAG.lower() in [t.lower() for t in h["tag_list"]]]
-    for h in rows:
-        h["greeting"] = greeting_names(h["members"])
-        hist = christmas.household_history(conn, h["id"])
-        h["last_sent"] = next((y["year"] for y in hist if y["sent"]), None)
-        h["last_received"] = next((y["year"] for y in hist if y["received"]), None)
-    return rows
-
-
-@router.get("/review/hidden")
-def review_hidden(request: Request, conn=Depends(get_db)):
-    return render(request, "review_hidden.html", rows=_hidden_households(conn))
-
-
-@router.post("/households/{hid}/hidden-review")
-async def hidden_review_action(request: Request, hid: int, conn=Depends(get_db)):
-    h = _household_or_404(conn, hid)
-    form = await request.form()
-    action = form.get("action")
-    labels = {"keep": "Kept", "archive": "Left archived", "delete": "Deleted"}
-    if action not in labels:
-        raise HTTPException(400)
-    with transaction(conn):
-        batch = audit.start_batch(conn, current_user(request), f"{labels[action]} {h['display_name']} (hidden row review)")
-        repo.remove_tag(conn, batch, hid, repo.HIDDEN_TAG)
-        if action == "keep":
-            audit.update(conn, batch, "households", hid, {"archived": 0})
-        elif action == "delete":
-            audit.soft_delete(conn, batch, "households", hid)
-    return redirect(request, "/review/hidden", f"{labels[action]}: {h['label_name'] or h['display_name']}")
-
-
-@router.post("/review/hidden/archive-rest")
-def hidden_review_rest(request: Request, conn=Depends(get_db)):
-    rows = _hidden_households(conn)
-    with transaction(conn):
-        batch = audit.start_batch(conn, current_user(request), f"Left {len(rows)} hidden rows archived")
-        for h in rows:
-            repo.remove_tag(conn, batch, h["id"], repo.HIDDEN_TAG)
-        audit.discard_if_empty(conn, batch)
-    return redirect(request, "/", f"Done. {len(rows)} left archived; you'll find them under More → Archived households.")

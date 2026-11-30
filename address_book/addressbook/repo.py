@@ -9,11 +9,10 @@ from .textutil import canonical_country, is_uk, normalise_postcode, is_uk_postco
 
 ADDRESS_FIELDS = ["line1", "line2", "line3", "line4", "town", "county", "postcode", "country"]
 HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "tags", "notes",
-                    "xmas_on_list", "xmas_method", "archived"]
+                    "xmas_on_list", "xmas_method"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
                  "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes"]
 CHECK_TAG = "Check import"
-HIDDEN_TAG = "Hidden in spreadsheet"
 
 GREETINGS = {
     "post": "Card by post",

@@ -14,14 +14,12 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 1. **Import your address list.** Go to More → Import → Address list, and upload the Excel file.
    - Check the column matching. Columns like `Sent 2019` and `Rcvd 2021` become each year's Christmas history.
    - Look over the preview. You can fix envelope names and family members there. In the family list, write `(d)` after someone who has passed away and `(dog)` after a pet.
-   - Rows that are **hidden in Excel** (for example by a filter) are shown separately. They're imported as **archived**, on the assumption they're not needed, unless you untick "Archive it".
    - Confirm. Households that need a second look are tagged **Check import**.
-2. **Review the hidden rows.** The home page links to a quick review. Choose **Keep**, **Archive** or **Delete** for each one, or **Archive all the rest**.
-3. **Work through "To check".** The home page links to the flagged households. Fix each one, then tap **✓ Looks fine**.
-4. **Import birthdays.** Go to More → Import → Birthdays, and upload the birthdays CSV.
+2. **Work through "To check".** The home page links to the flagged households. Fix each one, then tap **✓ Looks fine**.
+3. **Import birthdays.** Go to More → Import → Birthdays, and upload the birthdays CSV.
    - Confident matches are pre-selected. Best guesses are highlighted.
    - Choose "New person in a household…" for anyone who isn't in the address book yet.
-5. **Calibrate the labels.** Go to Settings → Labels → Print a test sheet.
+4. **Calibrate the labels.** Go to Settings → Labels → Print a test sheet.
    - Print it on plain A4 at **Actual size / 100%**, then hold it against a J8163 sheet.
    - If the text isn't centred, nudge the offsets and test again.
 

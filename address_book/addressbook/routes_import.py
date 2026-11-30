@@ -43,7 +43,7 @@ async def excel_upload(request: Request, conn=Depends(get_db)):
     if len(data) > MAX_UPLOAD:
         return redirect(request, "/import", "That file is too big")
     try:
-        sheets, hidden = excel.read_file(upload.filename, data)
+        sheets = excel.read_file(upload.filename, data)
     except Exception as exc:
         return redirect(request, "/import", f"Couldn't read that file: {exc}")
     sheets = {name: [[excel._text(v) if not isinstance(v, bool) else v for v in row] for row in rows]
@@ -51,7 +51,7 @@ async def excel_upload(request: Request, conn=Depends(get_db)):
     if not sheets:
         return redirect(request, "/import", "That file looks empty")
     sheet = next(iter(sheets))
-    payload = {"sheets": sheets, "hidden": hidden, "sheet": sheet, "header_row": 0,
+    payload = {"sheets": sheets, "sheet": sheet, "header_row": 0,
                "mapping": excel.default_mapping(sheets[sheet][0])}
     with transaction(conn):
         conn.execute("DELETE FROM import_sessions WHERE created_at < datetime('now', '-2 days')")
@@ -86,8 +86,7 @@ async def excel_map_save(request: Request, sid: int, conn=Depends(get_db)):
     rows = s["sheets"][sheet]
     mapping = [form.get(f"col_{i}") or "ignore" for i in range(len(rows[header_row]))]
     mapping = [m if m in excel.FIELD_KEYS else "ignore" for m in mapping]
-    parsed = excel.parse(rows, header_row, mapping, repo.all_households(conn),
-                         s.get("hidden", {}).get(sheet, []))
+    parsed = excel.parse(rows, header_row, mapping, repo.all_households(conn))
     s.update(sheet=sheet, header_row=header_row, mapping=mapping, parsed=parsed)
     with transaction(conn):
         _save(conn, sid, s)
@@ -101,15 +100,9 @@ def excel_preview(request: Request, sid: int, conn=Depends(get_db)):
         return redirect(request, f"/import/excel/{sid}/map")
     rows = s["parsed"]["rows"]
     flt = request.query_params.get("show", "all")
-    visible = [r for r in rows if not r.get("hidden")]
-    hidden = [r for r in rows if r.get("hidden")]
-    if flt == "issues":
-        visible, hidden = [r for r in visible if r["issues"]], []
-    elif flt == "hidden":
-        visible = []
-    return render(request, "import_preview.html", s=s, visible=visible, hidden=hidden, total=len(rows),
-                  flagged=sum(1 for r in rows if r["issues"] and not r.get("hidden")),
-                  hidden_count=sum(1 for r in rows if r.get("hidden")),
+    shown = [r for r in rows if r["issues"]] if flt == "issues" else rows
+    return render(request, "import_preview.html", s=s, rows=shown, total=len(rows),
+                  flagged=sum(1 for r in rows if r["issues"]),
                   dupes=sum(1 for r in rows if r["duplicate_of"]), years=s["parsed"]["years"], show=flt)
 
 
@@ -122,20 +115,15 @@ async def excel_commit(request: Request, sid: int, conn=Depends(get_db)):
         n = r["row"]
         if f"present_{n}" not in form:
             continue  # row wasn't on screen (filtered view): keep defaults
-        edits[n] = {"include": bool(form.get(f"include_{n}")), "archive": bool(form.get(f"archive_{n}")),
+        edits[n] = {"include": bool(form.get(f"include_{n}")),
                     "label_name": form.get(f"label_{n}"), "members_text": form.get(f"members_{n}")}
     with transaction(conn):
         batch, imported, flagged = excel.commit(conn, current_user(request), s["parsed"], s["filename"], edits)
         conn.execute("DELETE FROM import_sessions WHERE id=?", (sid,))
-    archived = conn.execute("SELECT COUNT(*) FROM households WHERE deleted_at IS NULL AND archived=1"
-                            " AND tags LIKE ?", (f"%{repo.HIDDEN_TAG}%",)).fetchone()[0]
     msg = f"Imported {imported} households."
     if flagged:
         msg += f" {flagged} are tagged '{repo.CHECK_TAG}' for you to look over."
-    if archived:
-        msg += f" {archived} that were hidden in the spreadsheet are archived for a quick review."
-    target = "/review/hidden" if archived else ("/households?check=1" if flagged else "/households")
-    return redirect(request, target, msg)
+    return redirect(request, "/households?check=1" if flagged else "/households", msg)
 
 
 # --------------------------------------------------------------- birthdays
