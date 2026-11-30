@@ -178,6 +178,8 @@ PET_WORDS = {
     "guinea pig": "guinea pig", "guinea pigs": "guinea pig", "tortoise": "tortoise",
     "parrot": "bird", "bird": "bird", "birds": "bird", "fish": "fish",
 }
+AGE_IN_YEAR_RE = re.compile(r"\b(?:aged?\s*)?(\d{1,2})\s*(?:yrs?|years?(?:\s+old)?)?\s+in\s+((?:19|20)\d{2})\b",
+                            re.IGNORECASE)
 DECEASED_MARKERS = {"d", "dec", "deceased", "rip", "late", "died"}
 PET_EMOJI = {"dog": "🐕", "cat": "🐈", "rabbit": "🐇", "horse": "🐎", "bird": "🐦", "fish": "🐟",
              "hamster": "🐹", "guinea pig": "🐹", "tortoise": "🐢"}
@@ -307,6 +309,13 @@ def parse_members(text: str, default_surname: str = "") -> tuple[list[dict], lis
                 expanded.append(b)
         for inner in (b.strip() for b in expanded):
             low = inner.lower().strip(" .")
+            age = AGE_IN_YEAR_RE.search(inner)
+            if age:
+                # "11 in 2018": keep the note and estimate the birth year (may be a year out)
+                years, year = int(age.group(1)), int(age.group(2))
+                person["bday_year"] = year - years
+                notes.append(f"Age {years} in {year}; born about {year - years}")
+                continue
             if low in DECEASED_MARKERS:
                 person["status"] = "deceased"
                 continue

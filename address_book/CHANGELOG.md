@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Rows hidden in the Excel sheet import like any other row again (the 0.1.2 change is removed)
+- An age written in the family list, e.g. `Morgan (11 in 2018)`, is kept as a note and used to estimate the birth year (it may be a year out until a real birthday is added)
+
 ## 0.1.1
 
 Import fixes:

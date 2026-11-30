@@ -125,3 +125,15 @@ def test_editing_family_clears_its_warnings():
            "issues": ["No postcode", "'(Bob)' was in brackets"], "member_issues": ["'(Bob)' was in brackets"]}
     out = apply_edits(row, None, "Ann, Bob (d)")
     assert out["issues"] == ["No postcode"]
+
+
+def test_age_in_year_estimates_birth_year():
+    members, issues = parse_members("Lyn, Mike, Sam (11 in 2018), Jo (7 in 2018)", "Example")
+    by_name = {m["first_name"]: m for m in members}
+    assert by_name["Sam"]["bday_year"] == 2007 and by_name["Jo"]["bday_year"] == 2011
+    assert by_name["Sam"]["notes"] == "Age 11 in 2018; born about 2007"
+    assert not issues
+    # editing the family list in the preview keeps the estimate
+    from addressbook.textutil import format_members
+    again, issues = parse_members(format_members(members, "Example"), "Example")
+    assert {m["first_name"]: m.get("bday_year") for m in again}["Sam"] == 2007 and not issues
