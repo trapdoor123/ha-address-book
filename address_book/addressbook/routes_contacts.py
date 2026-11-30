@@ -284,6 +284,52 @@ async def member_update(request: Request, mid: int, conn=Depends(get_db)):
                     "Saved" if changed else "No changes")
 
 
+@router.get("/members/{mid}/split")
+def member_split_form(request: Request, mid: int, conn=Depends(get_db)):
+    m = repo.get_member(conn, mid)
+    if m is None or m["deleted_at"] or m["kind"] != "person":
+        raise HTTPException(404)
+    h = _household_or_404(conn, m["household_id"])
+    others = [o for o in h["members"] if o["id"] != mid and o["status"] == "current"]
+    suggested = " ".join(p for p in (m["title"], m["first_name"], m["surname"]) if p)
+    season = christmas.get_season(conn, season_year(date.today()))
+    return render(request, "split_form.html", h=h, m=m, others=others, suggested=suggested, season=season)
+
+
+@router.post("/members/{mid}/split")
+async def member_split(request: Request, mid: int, conn=Depends(get_db)):
+    m = repo.get_member(conn, mid)
+    if m is None or m["deleted_at"] or m["kind"] != "person":
+        raise HTTPException(404)
+    h = _household_or_404(conn, m["household_id"])
+    form = await request.form()
+    also = [int(x) for x in form.getlist("also") if x.isdigit()]
+    also = [o["id"] for o in h["members"] if o["id"] in also and o["id"] != mid]
+    surname = (form.get("surname") or m["surname"] or "").strip()
+    label = (form.get("label_name") or "").strip() or " ".join(
+        p for p in (m["title"], m["first_name"], surname) if p)
+    movers = [m] + [o for o in h["members"] if o["id"] in also]
+    fields = {
+        "label_name": label, "surname": surname,
+        "display_name": display_name_for(surname, [{**x, "status": "current"} for x in movers], label),
+        "xmas_on_list": 1 if form.get("xmas_on_list") else 0,
+        "xmas_method": form.get("xmas_method") or "post",
+        "person_surname": surname,
+    }
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request),
+                                  f"{m['first_name']} moved out of {h['display_name']} into their own household")
+        hid = repo.split_off(conn, batch, [mid] + also, fields, _address_fields(form),
+                             keep_note=bool(form.get("keep_note")))
+        added = ""
+        season = christmas.get_season(conn, season_year(date.today()))
+        if season and fields["xmas_on_list"]:
+            christmas.add_recipient(conn, batch, season["id"], hid)
+            added = f" Added to Christmas {season['year']}."
+    return redirect(request, f"/households/{hid}?suggest=1",
+                    f"New household for {m['first_name']}.{added} You can undo this from History.")
+
+
 @router.post("/members/{mid}/delete")
 def member_delete(request: Request, mid: int, conn=Depends(get_db)):
     m = repo.get_member(conn, mid)

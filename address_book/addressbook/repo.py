@@ -185,6 +185,43 @@ def create_household(conn, batch: int, fields: dict, address: dict | None,
     return hid
 
 
+def split_off(conn, batch: int, member_ids: list[int], fields: dict, address: dict | None,
+              keep_note: bool = True, on: str | None = None) -> int:
+    """Move one or more people out of their household into a new one of their own.
+
+    The members themselves move (birthdays, notes and history go with them).
+    Returns the new household's id.
+    """
+    from datetime import date as _date
+    from .textutil import join_names
+    on = on or _date.today().isoformat()
+    movers = [get_member(conn, mid) for mid in member_ids]
+    movers = [m for m in movers if m and not m["deleted_at"]]
+    if not movers:
+        raise ValueError("Nobody to move")
+    old = conn.execute("SELECT * FROM households WHERE id=?", (movers[0]["household_id"],)).fetchone()
+    names = join_names([m["first_name"] for m in movers])
+    hid = create_household(conn, batch, fields, address)
+    for i, m in enumerate(movers):
+        changes = {"household_id": hid, "sort_order": i}
+        if i == 0 and fields.get("person_surname") is not None:
+            changes["surname"] = fields["person_surname"]
+        audit.update(conn, batch, "members", m["id"], changes)
+    if keep_note and old is not None:
+        old_name = old["label_name"] or old["display_name"]
+        new_name = fields.get("label_name") or fields.get("display_name") or names
+        audit.update(conn, batch, "households", old["id"],
+                     {"notes": _append_note(old["notes"], f"{on}: {names} moved to their own household ({new_name}).")})
+        audit.update(conn, batch, "households", hid,
+                     {"notes": _append_note(fields.get("notes", ""), f"{on}: moved out of {old_name}'s household.")})
+    return hid
+
+
+def _append_note(existing: str, line: str) -> str:
+    existing = (existing or "").rstrip()
+    return f"{existing}\n{line}" if existing else line
+
+
 def update_household(conn, batch: int, hid: int, fields: dict) -> dict:
     values = {k: fields[k] for k in HOUSEHOLD_FIELDS if k in fields}
     return audit.update(conn, batch, "households", hid, values)

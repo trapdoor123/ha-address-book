@@ -247,3 +247,42 @@ def test_migration_from_check_import_tag(tmp_path):
     init_db(conn)
     row = conn.execute("SELECT tags, import_notes FROM households").fetchone()
     assert row["tags"] == "Family" and row["import_notes"] == "[]"
+
+
+def test_start_their_own_household(client, conn):
+    from datetime import date
+    year = date.today().year if date.today().month != 1 else date.today().year - 1
+    client.post("/households/new", data={"label_name": "Mr & Mrs P Parent", "surname": "Parent", "line1": "1 Road",
+                                         "town": "Town", "postcode": "AB1 2DE", "xmas_on_list": "1",
+                                         "xmas_method": "hand"})
+    old = household_id(conn, "Parent")
+    for name in ("Pat", "Pam", "Kim", "Lee"):
+        client.post(f"/households/{old}/members/new", data={"kind": "person", "first_name": name, "surname": "Parent",
+                                                             "bday_day": "3", "bday_month": "4"})
+    client.post(f"/christmas/{year}/start")
+    kim = conn.execute("SELECT id FROM members WHERE first_name='Kim'").fetchone()[0]
+    lee = conn.execute("SELECT id FROM members WHERE first_name='Lee'").fetchone()[0]
+    page = client.get(f"/members/{kim}/split").text
+    assert "Start their own household" in client.get(f"/members/{kim}/edit").text
+    assert 'value="Kim Parent"' in page
+    r = client.post(f"/members/{kim}/split", data={"label_name": "Kim Newname & Lee Parent", "surname": "Newname",
+                                                    "also": str(lee), "line1": "9 New St", "town": "Elsewhere",
+                                                    "postcode": "CD3 4EF", "xmas_on_list": "1", "xmas_method": "post",
+                                                    "keep_note": "1"})
+    assert "New household for Kim" in r.text and "Added to Christmas" in r.text
+    new = conn.execute("SELECT * FROM households WHERE label_name='Kim Newname & Lee Parent'").fetchone()
+    moved = {m["first_name"]: dict(m) for m in conn.execute("SELECT * FROM members WHERE household_id=?", (new["id"],))}
+    assert set(moved) == {"Kim", "Lee"} and moved["Kim"]["surname"] == "Newname" and moved["Kim"]["bday_day"] == 3
+    assert "moved out of Mr & Mrs P Parent's household" in new["notes"]
+    assert "Kim & Lee moved to their own household" in conn.execute("SELECT notes FROM households WHERE id=?", (old,)).fetchone()[0]
+    left = {m["first_name"] for m in conn.execute("SELECT * FROM members WHERE household_id=? AND deleted_at IS NULL", (old,))}
+    assert left == {"Pat", "Pam"}
+    # added to this year's Christmas with their own (posted) card
+    rec = conn.execute("SELECT r.* FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id WHERE m.year=?"
+                       " AND r.household_id=?", (year, new["id"])).fetchone()
+    assert rec["sending"] == 1 and rec["method"] == "post"
+    # one undo puts everything back
+    batch = conn.execute("SELECT id FROM batches WHERE label LIKE 'Kim moved out%'").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT household_id FROM members WHERE id=?", (kim,)).fetchone()[0] == old
+    assert conn.execute("SELECT deleted_at FROM households WHERE id=?", (new["id"],)).fetchone()[0] is not None

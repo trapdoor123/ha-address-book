@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Their own household · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/members/{{ m.id }}/edit">‹ {{ m | member_name }}</a></p>
+<h1>{{ m.first_name }}'s own household</h1>
+<p class="muted">{{ m.first_name }} moves out of <b>{{ h.label_name or h.display_name }}</b> into a new household, taking their birthday and history with them. A note is added to both households so you can see where they went.</p>
+<form method="post">
+<fieldset>
+  <legend>Names</legend>
+  <label for="label_name">Envelope name</label>
+  <input id="label_name" name="label_name" type="text" value="{{ suggested }}">
+  <label for="surname">{{ m.first_name }}'s surname <small class="muted">(change it if it's different now)</small></label>
+  <input id="surname" name="surname" type="text" value="{{ m.surname }}">
+  {% if others %}
+  <label>Is anyone else from this household going with them?</label>
+  {% for o in others %}
+  <label class="check"><input type="checkbox" name="also" value="{{ o.id }}"> {{ o | member_name }}{% if o.kind == 'pet' %} ({{ o.species or 'pet' }}){% endif %}</label>
+  {% endfor %}
+  <p class="muted"><small>You can add a partner or children who aren't in the address book yet afterwards.</small></p>
+  {% endif %}
+</fieldset>
+
+<fieldset>
+  <legend>New address <small class="muted">(optional, you can add it later)</small></legend>
+  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
+  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" autocomplete="off">
+  {% endfor %}
+  <div class="grid2">
+    <div><label for="town">Town</label><input id="town" name="town" type="text"></div>
+    <div><label for="county">County</label><input id="county" name="county" type="text"></div>
+    <div><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" autocapitalize="characters"></div>
+    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text"></div>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Christmas card</legend>
+  <label class="check"><input type="checkbox" name="xmas_on_list" value="1" {{ 'checked' if h.xmas_on_list }}> Send them their own card</label>
+  <div class="seg" style="margin-top:8px">
+    <label><input type="radio" name="xmas_method" value="post" checked><span>📮 Post</span></label>
+    <label><input type="radio" name="xmas_method" value="hand"><span>🤝 By hand</span></label>
+  </div>
+  {% if season %}<p class="muted"><small>They'll also be added to Christmas {{ season.year }}.</small></p>{% endif %}
+</fieldset>
+<label class="check"><input type="checkbox" name="keep_note" value="1" checked> Add a note to both households</label>
+<div class="actions"><button class="primary block">Create {{ m.first_name }}'s household</button></div>
+</form>
+{% endblock %}

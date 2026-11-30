@@ -40,6 +40,13 @@
 <input id="notes" name="notes" type="text" value="{{ m.notes or '' }}">
 <div class="actions"><button class="primary">Save</button></div>
 </form>
+{% if m.id and m.kind == 'person' %}
+<div class="card" style="margin-top:16px">
+  <b>Have they set up home somewhere else?</b>
+  <p class="muted">If {{ m.first_name }} now has a household of their own that you write to separately, give them one. Their birthday and history go with them. If you still send them a card at this address instead, change their status above.</p>
+  <a class="btn small" href="{{ base }}/members/{{ m.id }}/split">🏠 Start their own household</a>
+</div>
+{% endif %}
 {% if m.id %}
 <form method="post" action="{{ base }}/members/{{ m.id }}/delete" data-confirm="Remove {{ m.first_name }}? If they've moved out or passed away, changing their status keeps them on record instead.">
   <button class="danger small">Remove from household</button>

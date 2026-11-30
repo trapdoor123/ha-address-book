@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- **Start their own household:** move a person (and anyone going with them) out of a household into a new one of their own. Their birthday and history go with them, both households get a note, they can be added to this year's Christmas, and it's one step to undo
+
 ## 0.1.4
 
 - Data checks are worked out every time a household is shown, replacing the "Check import" tag. Fix something and its warning disappears

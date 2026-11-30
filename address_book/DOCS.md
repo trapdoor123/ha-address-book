@@ -25,6 +25,13 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 
 Everything you do is recorded in **History** with your Home Assistant name, and any change can be undone. Each import counts as a single change, so you can undo all of it and import again.
 
+## When someone sets up home
+
+There are two ways to record someone leaving a household. Which one to use depends on where you send their card:
+
+- **They have their own place now, and you write to them there:** open the person and choose **Start their own household**. They move into a new household with their birthday and history, and anyone else who's going with them (a partner, say) can move too. You can add the new address straight away or later. A note on both households records the move, and the whole thing can be undone from History.
+- **You still write to them at their old home:** keep them in the household and change their status instead.
+
 ## Data checks
 
 Every household is checked each time it's shown, so warnings stay up to date: fix the problem and the warning goes away by itself. The checks are:
