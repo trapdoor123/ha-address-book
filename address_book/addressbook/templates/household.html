@@ -24,11 +24,21 @@
 </div>
 {% endif %}
 
-{% if CHECK_TAG in h.tag_list %}
+{% set dismissed = h.findings | selectattr('dismissed') | list %}
+{% if h.attention %}
 <div class="card suggest">
-  <b>From the import: please check this one</b>
-  <p>The original spreadsheet notes are under Notes below. Fix anything that's wrong, then mark it as checked.</p>
-  <form method="post" action="{{ base }}/households/{{ h.id }}/checked"><button class="small">✓ Mark as checked</button></form>
+  <b>Needs attention</b>
+  <ul class="list">
+    {% for f in h.attention %}
+    <li class="between">
+      <span>{{ f.message }}{% if f.fix %} · <a href="{{ base }}{{ f.fix }}">Fix</a>{% endif %}</span>
+      <form method="post" action="{{ base }}/households/{{ h.id }}/quality/fine" class="inline">
+        <input type="hidden" name="key" value="{{ f.key }}"><button class="small">It's fine</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted" style="margin:6px 0 0"><small>“It's fine” keeps a warning quiet until the details it's about change.</small></p>
 </div>
 {% endif %}
 
@@ -100,6 +110,22 @@
 
 {% if h.notes %}
 <div class="card"><h2>Notes</h2><p class="address">{{ h.notes }}</p></div>
+{% endif %}
+
+{% if dismissed %}
+<div class="card">
+  <details>
+    <summary>Warnings marked as fine ({{ dismissed | length }})</summary>
+    <ul class="list">
+      {% for f in dismissed %}
+      <li class="between"><span class="muted">{{ f.message }}</span>
+        <form method="post" action="{{ base }}/households/{{ h.id }}/quality/recheck" class="inline">
+          <input type="hidden" name="key" value="{{ f.key }}"><button class="small">Check again</button>
+        </form></li>
+      {% endfor %}
+    </ul>
+  </details>
+</div>
 {% endif %}
 
 <div class="card">

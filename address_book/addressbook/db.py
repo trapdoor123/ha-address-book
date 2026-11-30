@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS households (
@@ -22,9 +22,21 @@ CREATE TABLE IF NOT EXISTS households (
     xmas_on_list INTEGER NOT NULL DEFAULT 0,
     xmas_method TEXT,
     archived INTEGER NOT NULL DEFAULT 0,
+    import_notes TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     deleted_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS quality_acks (
+    id INTEGER PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    rule_key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_quality_acks_household ON quality_acks(household_id);
 
 CREATE TABLE IF NOT EXISTS addresses (
     id INTEGER PRIMARY KEY,
@@ -198,7 +210,16 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection) -> None:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(households)")}
+    if existing and "import_notes" not in existing:
+        conn.execute("ALTER TABLE households ADD COLUMN import_notes TEXT NOT NULL DEFAULT '[]'")
     conn.executescript(SCHEMA)
+    if existing and version < 2:
+        # 0.1.4: the "Check import" tag is replaced by live data-quality checks
+        for row in conn.execute("SELECT id, tags FROM households WHERE tags LIKE '%Check import%'").fetchall():
+            tags = [t.strip() for t in row["tags"].split(",") if t.strip() and t.strip() != "Check import"]
+            conn.execute("UPDATE households SET tags=? WHERE id=?", (", ".join(tags), row["id"]))
     conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 

@@ -9,7 +9,7 @@
   {% if dupes %}<div class="stat"><b>{{ dupes }}</b><small>already here (skipped)</small></div>{% endif %}
   <div class="stat"><b>{{ years | length }}</b><small>Christmas years</small></div>
 </div>
-<p class="muted">Flagged rows are still imported, tagged “{{ CHECK_TAG }}” so you can tidy them afterwards. You can fix the envelope name or family members here. In the family list, write <code>(d)</code> after someone who has passed away and <code>(dog)</code>, <code>(cat)</code> and so on after a pet.</p>
+<p class="muted">Flagged rows are still imported. Anything still worth a look afterwards shows on the household's page and under <b>Needs attention</b>, where you can fix it or mark it as fine. You can fix the envelope name or family members here. In the family list, write <code>(d)</code> after someone who has passed away and <code>(dog)</code>, <code>(cat)</code> and so on after a pet.</p>
 {% if years %}<p class="muted">Christmas history: {% for y, t in years.items() %}{{ y }} ({{ 'sent' if t.sent }}{{ ' & ' if t.sent and t.received }}{{ 'received' if t.received }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
 <div class="chips">
   <a href="?show=all" class="{{ 'on' if show == 'all' }}">All {{ total }}</a>

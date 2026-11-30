@@ -11,10 +11,10 @@
 </div>
 {% endif %}
 
-{% if checks %}
-<a class="card row" href="{{ base }}/households?check=1" style="color:inherit">
+{% if attention %}
+<a class="card row" href="{{ base }}/households?attention=1" style="color:inherit">
   <span style="font-size:1.4rem">🔎</span>
-  <div class="grow"><b>{{ checks }} household{{ 's' if checks != 1 }} to check</b><br><small>From the import: missing postcodes, odd names and so on</small></div>
+  <div class="grow"><b>{{ attention }} household{{ 's' if attention != 1 }} need{{ 's' if attention == 1 }} attention</b><br><small>Missing addresses, postcodes that don't look right and so on</small></div>
   <span class="muted">›</span>
 </a>
 {% endif %}

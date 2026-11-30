@@ -14,8 +14,8 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 1. **Import your address list.** Go to More → Import → Address list, and upload the Excel file.
    - Check the column matching. Columns like `Sent 2019` and `Rcvd 2021` become each year's Christmas history.
    - Look over the preview. You can fix envelope names and family members there. In the family list, write `(d)` after someone who has passed away and `(dog)` after a pet.
-   - Confirm. Households that need a second look are tagged **Check import**.
-2. **Work through "To check".** The home page links to the flagged households. Fix each one, then tap **✓ Looks fine**.
+   - Confirm.
+2. **Work through "Needs attention".** The home page links to it. Each household shows what's worth a look, e.g. no postcode. Fix it, or tap **It's fine** if it's expected, such as a household you only deliver to by hand.
 3. **Import birthdays.** Go to More → Import → Birthdays, and upload the birthdays CSV.
    - Confident matches are pre-selected. Best guesses are highlighted.
    - Choose "New person in a household…" for anyone who isn't in the address book yet.
@@ -24,6 +24,20 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
    - If the text isn't centred, nudge the offsets and test again.
 
 Everything you do is recorded in **History** with your Home Assistant name, and any change can be undone. Each import counts as a single change, so you can undo all of it and import again.
+
+## Data checks
+
+Every household is checked each time it's shown, so warnings stay up to date: fix the problem and the warning goes away by itself. The checks are:
+- no address, no postcode, or a postcode that doesn't look British (add the country if it's abroad)
+- on the card list by post but with no address, or hand/post not set
+- two households with the same surname and postcode
+- an envelope name that doesn't mention anyone who lives there, or still mentions someone who has passed away or moved out
+- someone who was in brackets in the spreadsheet (do they live there?)
+- a birthday card by post with no address to send it to
+
+A few notes from the import can't be checked again later, because they're about how the spreadsheet was laid out. They show once, as "From the import: …".
+
+**It's fine** keeps a warning quiet until the details it's about change. Saying "no address" is fine stays quiet until the address is edited, but editing the phone number doesn't bring it back. Warnings you've marked as fine are listed on the household page, where **Check again** turns one back on. Each "it's fine" is recorded in History and can be undone.
 
 ## Christmas
 

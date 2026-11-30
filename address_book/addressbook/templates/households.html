@@ -4,19 +4,19 @@
 {% block content %}
 {% set q = params.get('q', '') %}
 <div class="between">
-  <h1>{% if params.get('check') %}To check{% elif params.get('archived') %}Archived{% else %}People{% endif %} <small class="muted">{{ rows | length }}</small></h1>
+  <h1>{% if params.get('attention') %}Needs attention{% elif params.get('archived') %}Archived{% else %}People{% endif %} <small class="muted">{{ rows | length }}</small></h1>
   <a class="btn small primary" href="{{ base }}/households/new">＋ Add</a>
 </div>
 <div class="chips">
   {% set qs = '&q=' ~ q if q else '' %}
-  <a href="{{ base }}/households?{{ qs }}" class="{{ 'on' if not (params.get('xmas') or params.get('method') or params.get('check') or params.get('archived') or params.get('region') or params.get('tag')) }}">All</a>
+  <a href="{{ base }}/households?{{ qs }}" class="{{ 'on' if not (params.get('xmas') or params.get('method') or params.get('attention') or params.get('archived') or params.get('region') or params.get('tag')) }}">All</a>
   <a href="{{ base }}/households?xmas=yes{{ qs }}" class="{{ 'on' if params.get('xmas') == 'yes' and not params.get('method') }}">🎄 Card list</a>
   <a href="{{ base }}/households?xmas=yes&method=hand{{ qs }}" class="{{ 'on' if params.get('method') == 'hand' }}">By hand</a>
   <a href="{{ base }}/households?xmas=yes&method=post{{ qs }}" class="{{ 'on' if params.get('method') == 'post' }}">Post</a>
   <a href="{{ base }}/households?region=overseas{{ qs }}" class="{{ 'on' if params.get('region') == 'overseas' }}">Overseas</a>
   <a href="{{ base }}/households?region=noaddress{{ qs }}" class="{{ 'on' if params.get('region') == 'noaddress' }}">No address</a>
-  <a href="{{ base }}/households?check=1{{ qs }}" class="{{ 'on' if params.get('check') }}">To check</a>
-  {% for t in tags if t != CHECK_TAG %}<a href="{{ base }}/households?tag={{ t | urlencode }}{{ qs }}" class="{{ 'on' if params.get('tag') == t }}">{{ t }}</a>{% endfor %}
+  <a href="{{ base }}/households?attention=1{{ qs }}" class="{{ 'on' if params.get('attention') }}">Needs attention {{ attention_count }}</a>
+  {% for t in tags %}<a href="{{ base }}/households?tag={{ t | urlencode }}{{ qs }}" class="{{ 'on' if params.get('tag') == t }}">{{ t }}</a>{% endfor %}
   <a href="{{ base }}/households?archived=1{{ qs }}" class="{{ 'on' if params.get('archived') }}">Archived</a>
 </div>
 {% if q %}<p class="muted">Matching “{{ q }}” · <a href="{{ base }}/households">clear</a></p>{% endif %}
@@ -30,12 +30,15 @@
         <div class="ellipsis"><b>{{ h.label_name or h.display_name }}</b></div>
         <div class="ellipsis"><small>{{ h.greeting or h.display_name }}</small></div>
         <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}</small></div>
-        <div style="margin-top:4px">{{ household_badges(h) }}</div>
+        <div style="margin-top:4px">{{ household_badges(h) }}{% if h.attention and not params.get('attention') %}<span class="badge amber">⚠ {{ h.attention | length }}</span>{% endif %}</div>
+        {% if params.get('attention') %}
+        <ul class="issues">{% for f in h.attention %}<li>{{ f.message }}</li>{% endfor %}</ul>
+        {% endif %}
       </div>
       <span class="muted">›</span>
     </a>
-    {% if params.get('check') %}
-    <form method="post" action="{{ base }}/households/{{ h.id }}/checked?next=list" class="inline"><button class="small">✓ Looks fine</button></form>
+    {% if params.get('attention') %}
+    <form method="post" action="{{ base }}/households/{{ h.id }}/quality/fine?next=list" class="inline"><button class="small">✓ {{ "It's fine" if h.attention | length == 1 else "All fine" }}</button></form>
     {% endif %}
   </li>
   {% endfor %}

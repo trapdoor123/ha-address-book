@@ -93,6 +93,7 @@ def bin_empty(request: Request, conn=Depends(get_db)):
     with transaction(conn):
         dead = [r[0] for r in conn.execute("SELECT id FROM households WHERE deleted_at IS NOT NULL")]
         for hid in dead:
+            conn.execute("DELETE FROM quality_acks WHERE household_id=?", (hid,))
             conn.execute("DELETE FROM mailing_recipients WHERE household_id=?", (hid,))
             conn.execute("DELETE FROM members WHERE household_id=?", (hid,))
             conn.execute("DELETE FROM addresses WHERE household_id=?", (hid,))

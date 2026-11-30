@@ -51,7 +51,7 @@ class Describer:
             return row.get("display_name") or "household"
         if rev["entity"] == "members":
             return repo.member_name(row) or "member"
-        if rev["entity"] == "addresses":
+        if rev["entity"] in ("addresses", "quality_acks"):
             h = self._get("households", row.get("household_id"))
             return h["display_name"] if h else "address"
         if rev["entity"] == "mailings":
@@ -67,6 +67,11 @@ class Describer:
         subject = self.subject(rev)
         after = json.loads(rev["after"] or "{}")
         before = json.loads(rev["before"] or "{}")
+        if entity == "quality_acks":
+            label = after.get("label") or (self._get("quality_acks", rev["entity_id"]) or {}).get("label", "a warning")
+            if action in ("create", "update", "restore"):
+                return f"{subject}: “{label}” marked as fine"
+            return f"{subject}: “{label}” turned back on"
         if action == "create":
             if entity == "addresses":
                 return f"Added address for {subject}: {repo.one_line_address(after)}"

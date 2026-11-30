@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from .db import now_iso
 
-AUDITED = {"households", "addresses", "members", "mailings", "mailing_recipients"}
+AUDITED = {"households", "addresses", "members", "mailings", "mailing_recipients", "quality_acks"}
 
 
 @dataclass

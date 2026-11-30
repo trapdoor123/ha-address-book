@@ -52,11 +52,14 @@ def test_excel_import(client, conn):
     rec = conn.execute("SELECT * FROM mailing_recipients WHERE household_id=? AND mailing_id=?",
                        (jones, seasons[2021]["id"])).fetchone()
     assert rec["sending"] == 0 and rec["received"] == 1
-    # flagged rows are tagged
-    tags = {r["surname"]: r["tags"] for r in conn.execute("SELECT surname, tags FROM households")}
-    assert "Check import" in tags["Jones"]  # no address
-    assert "Check import" in tags["Smith"]  # bad postcode
-    assert "Check import" not in tags["Bloggs"]
+    # data-quality warnings are worked out live
+    from addressbook import quality
+    attention = {h["surname"]: [f["key"] for f in h["attention"]] for h in quality.needing_attention(conn)}
+    assert "no_address" in attention["Jones"]
+    assert "bad_postcode" in attention["Smith"]
+    assert "Bloggs" not in attention
+    # "Paul + wife" can't be re-checked later, so it's kept as a one-off note from the import
+    assert any(k.startswith("import:") for k in attention["Yank"])
 
 
 def test_import_undo_in_one_step(client, conn):
@@ -183,3 +186,64 @@ def test_settings_and_posting_override(client, conn):
                                                  "new_date": "2026-12-02"})
     row = conn.execute("SELECT * FROM posting_dates WHERE key='Australia'").fetchone()
     assert row["source"] == "manual" and row["date"] == "2026-12-02"
+
+
+def test_quality_warnings_its_fine_until_details_change(client, conn):
+    from addressbook import quality
+    client.post("/households/new", data={"label_name": "Mr Q Test", "surname": "Test", "line1": "1 Road",
+                                         "town": "Town"})
+    hid = household_id(conn, "Test")
+    page = client.get(f"/households/{hid}").text
+    assert "Needs attention" in page and "No postcode" in page
+    client.post(f"/households/{hid}/quality/fine", data={"key": "no_postcode"})
+    assert "No postcode" not in client.get(f"/households/{hid}").text.split("Warnings marked as fine")[0]
+    assert all(h["id"] != hid for h in quality.needing_attention(conn))
+    # editing something unrelated doesn't bring it back
+    client.post(f"/households/{hid}/edit", data={"label_name": "Mr Q Test", "surname": "Test", "line1": "1 Road",
+                                                 "town": "Town", "phone": "0123"})
+    assert all(h["id"] != hid for h in quality.needing_attention(conn))
+    # changing the address does
+    client.post(f"/households/{hid}/edit", data={"label_name": "Mr Q Test", "surname": "Test", "line1": "2 Road",
+                                                 "town": "Town"})
+    assert any(h["id"] == hid for h in quality.needing_attention(conn))
+    # fixing it clears it for good
+    client.post(f"/households/{hid}/edit", data={"label_name": "Mr Q Test", "surname": "Test", "line1": "2 Road",
+                                                 "town": "Town", "postcode": "AB1 2DE"})
+    assert all(h["id"] != hid for h in quality.needing_attention(conn))
+    # the "fine" is in History and can be undone
+    assert "marked as fine" in client.get("/history").text
+
+
+def test_quality_bracketed_and_envelope_rules(client, conn):
+    from addressbook import quality
+    client.post("/households/new", data={"label_name": "Hal & Iris Smith", "surname": "Smith", "line1": "1 Road",
+                                         "town": "Town", "postcode": "AB1 2DE"})
+    hid = household_id(conn, "Smith")
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Iris"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Hal", "status": "deceased"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Nell",
+                                                         "notes": "Shown in brackets in the spreadsheet"})
+    keys = {f["key"].split(":")[0] for h in quality.needing_attention(conn) for f in h["attention"]}
+    assert {"label_mentions", "bracketed"} <= keys
+    # one tap clears everything on the list page
+    client.post(f"/households/{hid}/quality/fine?next=list")
+    assert not quality.needing_attention(conn)
+
+
+def test_migration_from_check_import_tag(tmp_path):
+    import sqlite3
+    from addressbook.db import connect, init_db
+    path = str(tmp_path / "old.db")
+    raw = sqlite3.connect(path)
+    raw.executescript("""
+        CREATE TABLE households (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL, label_name TEXT NOT NULL DEFAULT '',
+          surname TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', xmas_on_list INTEGER NOT NULL DEFAULT 0,
+          xmas_method TEXT, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, deleted_at TEXT);
+        INSERT INTO households(display_name, tags, created_at) VALUES ('Old', 'Family, Check import', 'x');
+        PRAGMA user_version=1;""")
+    raw.close()
+    conn = connect(path)
+    init_db(conn)
+    row = conn.execute("SELECT tags, import_notes FROM households").fetchone()
+    assert row["tags"] == "Family" and row["import_notes"] == "[]"

@@ -5,7 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import audit, birthdays, christmas, history, repo
+from . import audit, birthdays, christmas, history, quality, repo
 from .db import get_settings, transaction
 from .textutil import display_name_for, greeting_names, suggest_label_names
 from .web import current_user, get_db, redirect, render
@@ -81,11 +81,10 @@ def home(request: Request, conn=Depends(get_db)):
         xmas = {"season": season, "summary": christmas.summary(recips),
                 "deadlines": [d for d in christmas.deadline_banner(recips, today) if d["days"] >= 0][:2]}
     upcoming = birthdays.upcoming(conn, today, 30, settings)[:6]
-    counts = conn.execute(
-        "SELECT COUNT(*) AS total, SUM(CASE WHEN tags LIKE ? THEN 1 ELSE 0 END) AS checks"
-        " FROM households WHERE deleted_at IS NULL AND archived=0", (f"%{repo.CHECK_TAG}%",)).fetchone()
+    total = conn.execute("SELECT COUNT(*) FROM households WHERE deleted_at IS NULL AND archived=0").fetchone()[0]
+    attention = len(quality.needing_attention(conn)) if total else 0
     return render(request, "home.html", year=year, xmas=xmas, upcoming=upcoming,
-                  total=counts["total"] or 0, checks=counts["checks"] or 0,
+                  total=total, attention=attention,
                   show_start=today.month in (9, 10, 11, 12))
 
 
@@ -95,10 +94,14 @@ def households(request: Request, conn=Depends(get_db)):
     p = request.query_params
     rows = repo.search_households(conn, q=p.get("q", ""), tag=p.get("tag", ""), xmas=p.get("xmas", ""),
                                   method=p.get("method", ""), region=p.get("region", ""),
-                                  archived=p.get("archived") == "1", check=p.get("check") == "1")
+                                  archived=p.get("archived") == "1")
+    quality.annotate(conn, rows)
+    if p.get("attention") == "1":
+        rows = [h for h in rows if h["attention"]]
     for h in rows:
         h["greeting"] = greeting_names(h["members"])
-    return render(request, "households.html", rows=rows, tags=repo.all_tags(conn), params=p)
+    return render(request, "households.html", rows=rows, tags=repo.all_tags(conn), params=p,
+                  attention_count=len(quality.needing_attention(conn)))
 
 
 @router.get("/households/new")
@@ -122,6 +125,7 @@ def household_detail(request: Request, hid: int, conn=Depends(get_db)):
     suggestions = []
     if request.query_params.get("suggest"):
         suggestions = suggest_label_names(h["surname"], h["members"], h["label_name"])
+    quality.annotate(conn, [h])
     return render(request, "household.html", h=h, greeting=greeting_names(h["members"]),
                   suggestions=suggestions, xmas_history=christmas.household_history(conn, hid),
                   revisions=history.household_revisions(conn, hid))
@@ -200,17 +204,35 @@ async def household_label_name(request: Request, hid: int, conn=Depends(get_db))
     return redirect(request, f"/households/{hid}", "Envelope name updated")
 
 
-@router.post("/households/{hid}/checked")
-def household_checked(request: Request, hid: int, conn=Depends(get_db)):
+@router.post("/households/{hid}/quality/fine")
+async def quality_fine(request: Request, hid: int, conn=Depends(get_db)):
+    """Mark one warning (form field 'key') or all open warnings (no key) as fine."""
     h = _household_or_404(conn, hid)
+    form = await request.form()
+    key = form.get("key")
+    quality.annotate(conn, [h])
+    chosen = [f for f in h["attention"] if not key or f["key"] == key]
+    if chosen:
+        with transaction(conn):
+            what = f"“{chosen[0]['message']}”" if len(chosen) == 1 else f"{len(chosen)} warnings"
+            batch = audit.start_batch(conn, current_user(request), f"{h['display_name']}: {what} marked as fine")
+            for f in chosen:
+                quality.dismiss(conn, batch, h, f)
+            audit.discard_if_empty(conn, batch)
+    if request.query_params.get("next") == "list":
+        return redirect(request, "/households?attention=1", f"{h['label_name'] or h['display_name']}: marked as fine")
+    return redirect(request, f"/households/{hid}", "Marked as fine. It'll come back if those details change")
+
+
+@router.post("/households/{hid}/quality/recheck")
+async def quality_recheck(request: Request, hid: int, conn=Depends(get_db)):
+    h = _household_or_404(conn, hid)
+    form = await request.form()
     with transaction(conn):
-        batch = audit.start_batch(conn, current_user(request), f"Checked {h['display_name']}")
-        repo.remove_tag(conn, batch, hid, repo.CHECK_TAG)
+        batch = audit.start_batch(conn, current_user(request), f"{h['display_name']}: warning turned back on")
+        quality.undismiss(conn, batch, h, form.get("key") or "")
         audit.discard_if_empty(conn, batch)
-    nxt = request.query_params.get("next")
-    if nxt == "list":
-        return redirect(request, "/households?check=1", f"{h['display_name']} marked as checked")
-    return redirect(request, f"/households/{hid}", "Marked as checked")
+    return redirect(request, f"/households/{hid}", "Warning turned back on")
 
 
 # ---------------------------------------------------------------- members

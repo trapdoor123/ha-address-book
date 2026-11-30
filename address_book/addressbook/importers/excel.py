@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from datetime import date, datetime
 
 import openpyxl
 
-from .. import audit, christmas, repo
+from .. import audit, christmas, quality, repo
 from ..textutil import (canonical_country, display_name_for, find_postcode, format_members,
                         is_county, is_known_country, is_uk, country_from_postcode_prefix, is_uk_postcode, normalise_postcode,
                         parse_members, titles_known, _norm)
@@ -332,11 +333,13 @@ def commit(conn, user: audit.User, parsed: dict, filename: str, edits: dict[int,
     season_ids: dict[int, int] = {}
     flagged = 0
     for r in rows:
-        tags = [repo.CHECK_TAG] if r["issues"] else []
+        # Warnings the live checks can work out again are left to them (see quality.py);
+        # the rest are about the spreadsheet itself, so keep them as one-off notes.
+        notes = [i for i in r["issues"] if not quality.is_live_checked(i)]
         flagged += bool(r["issues"])
         hid = repo.create_household(conn, batch, {
             "display_name": r["display_name"], "label_name": r["label_name"], "surname": r["surname"],
-            "phone": r["phone"], "email": r["email"], "tags": repo.tags_text(tags),
+            "phone": r["phone"], "email": r["email"], "tags": "", "import_notes": json.dumps(notes),
             "notes": r["notes"], "xmas_on_list": int(r["xmas_on_list"]), "xmas_method": r["xmas_method"],
         }, r["address"], r["members"])
         for y, h in r["history"].items():

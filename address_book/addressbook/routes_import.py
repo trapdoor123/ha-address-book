@@ -5,7 +5,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import repo
+from . import quality, repo
 from .db import get_settings, now_iso, transaction
 from .importers import birthdays as bimport
 from .importers import excel
@@ -120,10 +120,11 @@ async def excel_commit(request: Request, sid: int, conn=Depends(get_db)):
     with transaction(conn):
         batch, imported, flagged = excel.commit(conn, current_user(request), s["parsed"], s["filename"], edits)
         conn.execute("DELETE FROM import_sessions WHERE id=?", (sid,))
+    attention = len(quality.needing_attention(conn))
     msg = f"Imported {imported} households."
-    if flagged:
-        msg += f" {flagged} are tagged '{repo.CHECK_TAG}' for you to look over."
-    return redirect(request, "/households?check=1" if flagged else "/households", msg)
+    if attention:
+        msg += f" {attention} need attention. Fix them, or mark a warning as fine if it's expected."
+    return redirect(request, "/households?attention=1" if attention else "/households", msg)
 
 
 # --------------------------------------------------------------- birthdays

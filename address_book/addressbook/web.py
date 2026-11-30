@@ -111,6 +111,6 @@ templates.env.filters.update(
     member_name=repo.member_name,
 )
 templates.env.globals.update(
-    GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES, CHECK_TAG=repo.CHECK_TAG,
+    GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES,
     has_address=repo.has_address,
 )

@@ -7,7 +7,7 @@
 
 {% macro household_badges(h) -%}
   {% if h.xmas_on_list %}<span class="badge {{ 'green' if h.xmas_method == 'hand' else '' }}">🎄 {{ 'By hand' if h.xmas_method == 'hand' else 'Post' }}</span>{% endif %}
-  {% for t in h.tag_list %}<span class="badge {{ 'amber' if t == CHECK_TAG else '' }}">{{ t }}</span>{% endfor %}
+  {% for t in h.tag_list %}<span class="badge">{{ t }}</span>{% endfor %}
   {% if h.archived %}<span class="badge">Archived</span>{% endif %}
 {%- endmacro %}
 

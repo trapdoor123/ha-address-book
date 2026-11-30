@@ -9,10 +9,9 @@ from .textutil import canonical_country, is_uk, normalise_postcode, is_uk_postco
 
 ADDRESS_FIELDS = ["line1", "line2", "line3", "line4", "town", "county", "postcode", "country"]
 HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "tags", "notes",
-                    "xmas_on_list", "xmas_method"]
+                    "xmas_on_list", "xmas_method", "archived", "import_notes"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
                  "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes"]
-CHECK_TAG = "Check import"
 
 GREETINGS = {
     "post": "Card by post",
@@ -135,7 +134,7 @@ def all_households(conn, include_archived: bool = True) -> list[dict]:
 
 
 def search_households(conn, q: str = "", tag: str = "", xmas: str = "", method: str = "",
-                      region: str = "", archived: bool = False, check: bool = False) -> list[dict]:
+                      region: str = "", archived: bool = False) -> list[dict]:
     from .textutil import country_region
     out = []
     ql = (q or "").strip().lower()
@@ -143,8 +142,6 @@ def search_households(conn, q: str = "", tag: str = "", xmas: str = "", method: 
         if bool(h["archived"]) != archived:
             continue
         if tag and tag.lower() not in [t.lower() for t in h["tag_list"]]:
-            continue
-        if check and CHECK_TAG.lower() not in [t.lower() for t in h["tag_list"]]:
             continue
         if xmas == "yes" and not h["xmas_on_list"]:
             continue

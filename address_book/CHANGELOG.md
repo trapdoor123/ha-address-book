@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+- Data checks are worked out every time a household is shown, replacing the "Check import" tag. Fix something and its warning disappears
+- **It's fine** on any warning keeps it quiet until the details it looks at change, and it's recorded in History
+- New checks: duplicates (same surname and postcode), an envelope name that doesn't match who lives there or still names someone who has passed away or moved out, people who were in brackets in the spreadsheet, birthday cards by post with no address, hand/post not set
+- Import notes that can't be re-checked later are kept on the household until dismissed
+- "To check" becomes **Needs attention**. Existing "Check import" tags are removed on update
+
 ## 0.1.3
 
 - Rows hidden in the Excel sheet import like any other row again (the 0.1.2 change is removed)
