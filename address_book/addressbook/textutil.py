@@ -79,6 +79,11 @@ _ALIASES = {
     "czechia": "Czech Republic", "deutschland": "Germany", "uae": "United Arab Emirates",
     "nz": "New Zealand", "espana": "Spain", "brasil": "Brazil", "russian federation": "Russia",
     "south korea": "South Korea", "korea": "South Korea", "hong kong sar": "Hong Kong",
+    "g d de luxembourg": "Luxembourg", "gd de luxembourg": "Luxembourg",
+    "grand duche de luxembourg": "Luxembourg", "grand duchy of luxembourg": "Luxembourg",
+    "suisse": "Switzerland", "schweiz": "Switzerland", "osterreich": "Austria", "belgique": "Belgium",
+    "belgie": "Belgium", "nederland": "Netherlands", "italia": "Italy", "danmark": "Denmark",
+    "sverige": "Sweden", "norge": "Norway",
 }
 
 EUROPE = {
@@ -100,6 +105,18 @@ WORLD = {
     "Saudi Arabia", "Qatar", "Israel", "Egypt", "Kenya", "Nigeria", "Ghana", "Brazil", "Argentina",
     "Chile", "Colombia", "Peru", "Jamaica", "Barbados", "Trinidad and Tobago", "Bermuda",
 }
+
+
+# Old-style European postcodes carry a country prefix, e.g. "L-8117" (Luxembourg)
+POSTCODE_PREFIX_RE = re.compile(r"^(L|D|F|B|CH|A|I|E|NL|DK|S|N|P|FL|MC)-\d{3,5}\b")
+_PREFIX_COUNTRY = {"L": "Luxembourg", "D": "Germany", "F": "France", "B": "Belgium", "CH": "Switzerland",
+                   "A": "Austria", "I": "Italy", "E": "Spain", "NL": "Netherlands", "DK": "Denmark",
+                   "S": "Sweden", "N": "Norway", "P": "Portugal", "FL": "Liechtenstein", "MC": "Monaco"}
+
+
+def country_from_postcode_prefix(line: str) -> str | None:
+    m = POSTCODE_PREFIX_RE.match((line or "").strip())
+    return _PREFIX_COUNTRY[m.group(1)] if m else None
 
 
 def is_known_country(text: str) -> bool:
@@ -280,7 +297,15 @@ def parse_members(text: str, default_surname: str = "") -> tuple[list[dict], lis
             members.append(person)
             continue
         notes, extras = [], []
-        for inner in (b.strip() for b in brackets):
+        expanded = []
+        for b in brackets:
+            parts = [x.strip().lower().strip(".") for x in b.split(",")]
+            if len(parts) > 1 and all(x in DECEASED_MARKERS or x in PET_WORDS or x in ("moved out", "moved")
+                                      for x in parts):
+                expanded.extend(parts)
+            else:
+                expanded.append(b)
+        for inner in (b.strip() for b in expanded):
             low = inner.lower().strip(" .")
             if low in DECEASED_MARKERS:
                 person["status"] = "deceased"
@@ -313,9 +338,7 @@ def parse_members(text: str, default_surname: str = "") -> tuple[list[dict], lis
             if low in ("& family", "and family", "family"):
                 notes.append("and family")
                 continue
-            if "£" in inner:
-                issues.append(f"'{inner}' looks like a gift note")
-            elif "," in inner:
+            if "," in inner and "£" not in inner:
                 issues.append(f"'{main} ({inner})': names in brackets kept as a note")
             notes.append(inner)
         person["notes"] = "; ".join(notes)

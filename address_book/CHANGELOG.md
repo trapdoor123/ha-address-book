@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Import fixes:
+- Recognises European addresses written with a country prefix on the postcode (e.g. "L-8117") and formal country names such as "G.D. de Luxembourg", so they're no longer flagged as missing a UK postcode
+- Several markers can share one bracket in the family list, e.g. `Rex (dog, d)`
+- Fixing a family list in the import preview now clears that row's warnings, so it isn't tagged "Check import" unnecessarily
+- Gift amounts in the notes (e.g. "£20 xmas") are kept as a note without flagging the row
+
 ## 0.1.0
 
 First version.

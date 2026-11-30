@@ -97,3 +97,31 @@ def test_posting_check_stops_once_found(tmp_path):
     posting.store_dates(conn, 2026, [("inland", "2nd", "2nd Class", "2026-12-18")], "royalmail")
     assert not posting.should_fetch(conn, date(2026, 10, 20))  # found: stop for the year
     assert posting.should_fetch(conn, date(2027, 9, 1))        # next year starts again
+
+
+def test_european_postcode_prefix_and_country_alias():
+    from addressbook.importers.excel import _parse_address
+    addr, issues = _parse_address(["Villa Rose", "2 Rue Haute", "L-1234 Testville", "G.D. DE LUXEMBOURG"],
+                                  "", "", "", "")
+    assert addr["country"] == "Luxembourg" and addr["town"] == "L-1234 Testville" and not issues
+    addr, issues = _parse_address(["Hauptstr. 5", "D-10115 Berlin"], "", "", "", "")
+    assert addr["country"] == "Germany" and not issues
+
+
+def test_several_markers_in_one_bracket():
+    members, issues = parse_members("Ann, Rex (dog, d)", "Example")
+    rex = [m for m in members if m["first_name"] == "Rex"][0]
+    assert rex["kind"] == "pet" and rex["status"] == "deceased" and not issues
+
+
+def test_gift_amount_kept_as_note_without_flag():
+    members, issues = parse_members("Pat (£20 xmas, £20 birthday)", "Example")
+    assert members[0]["notes"] == "£20 xmas, £20 birthday" and not issues
+
+
+def test_editing_family_clears_its_warnings():
+    from addressbook.importers.excel import apply_edits
+    row = {"label_name": "Mrs A Example", "surname": "Example", "members_text": "Ann, Bob (in brackets)",
+           "issues": ["No postcode", "'(Bob)' was in brackets"], "member_issues": ["'(Bob)' was in brackets"]}
+    out = apply_edits(row, None, "Ann, Bob (d)")
+    assert out["issues"] == ["No postcode"]

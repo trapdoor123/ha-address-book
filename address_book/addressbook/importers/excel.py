@@ -10,7 +10,7 @@ import openpyxl
 
 from .. import audit, christmas, repo
 from ..textutil import (canonical_country, display_name_for, find_postcode, format_members,
-                        is_county, is_known_country, is_uk, is_uk_postcode, normalise_postcode,
+                        is_county, is_known_country, is_uk, country_from_postcode_prefix, is_uk_postcode, normalise_postcode,
                         parse_members, titles_known, _norm)
 
 FIELDS = [
@@ -166,6 +166,12 @@ def _parse_address(lines: list[str], postcode_val: str, town_val: str, county_va
     country = country_val.strip()
     if not postcode and not country and any(US_ZIP_RE.search(l) for l in lines):
         country = "United States"
+    if not postcode and not country:
+        for line in lines:
+            found = country_from_postcode_prefix(line)
+            if found:
+                country = found
+                break
     if country and lines and is_known_country(lines[-1]):
         lines.pop()
     if not country and lines:
@@ -248,7 +254,6 @@ def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[
 
         notes = _text(get("notes"))
         members, member_issues = parse_members(notes, surname)
-        issues += member_issues
 
         send = _truthy(get("xmas_send"))
         method_raw = _text(get("xmas_method")).lower()
@@ -294,7 +299,8 @@ def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[
             "xmas_on_list": bool(send),
             "xmas_method": method,
             "history": {str(k): v for k, v in history.items()},
-            "issues": issues,
+            "issues": issues + member_issues,
+            "member_issues": member_issues,
         })
     return {"rows": out, "years": {str(k): v for k, v in sorted(years.items())}}
 
@@ -304,7 +310,10 @@ def apply_edits(row: dict, label_name: str | None, members_text: str | None) -> 
     if label_name is not None and label_name.strip() != row["label_name"]:
         row["label_name"] = label_name.strip()
     if members_text is not None and members_text.strip() != row["members_text"]:
-        members, issues = parse_members(members_text, row["surname"])
+        members, new_issues = parse_members(members_text, row["surname"])
+        old = row.get("member_issues", [])
+        row["issues"] = [i for i in row["issues"] if i not in old] + new_issues
+        row["member_issues"] = new_issues
         row["members"] = members
         row["members_text"] = members_text.strip()
         row["display_name"] = display_name_for(row["surname"], members, row["label_name"])
