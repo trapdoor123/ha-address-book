@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Christmas {{ year }} review · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/christmas/{{ year }}">‹ Christmas {{ year }}</a></p>
+<h1>Review Christmas {{ year }}</h1>
+<p class="muted">Use this to decide who's on next year's list.{% if not season.track_received %} Cards received weren't tracked for {{ year }}.{% endif %}</p>
+
+<h2>We sent one, didn't get one back <small class="muted">{{ sent_not_received | length }}</small></h2>
+<div class="card" style="padding:4px 14px">
+{% if sent_not_received %}<ul class="list">
+  {% for r in sent_not_received %}{% set h = r.household %}
+  <li class="between"><a href="{{ base }}/households/{{ h.id }}">{{ h.label_name or h.display_name }}</a>
+    {% if h.xmas_on_list %}
+    <form method="post" action="{{ base }}/christmas/list/{{ h.id }}" class="inline"><input type="hidden" name="on" value="0"><input type="hidden" name="back" value="/christmas/{{ year }}/review"><button class="small">Take off list</button></form>
+    {% else %}<small class="muted">off the list</small>{% endif %}
+  </li>{% endfor %}
+</ul>{% else %}<p class="empty">Nobody.</p>{% endif %}
+</div>
+
+<h2>They sent one, we didn't <small class="muted">{{ received_not_sent | length }}</small></h2>
+<div class="card" style="padding:4px 14px">
+{% if received_not_sent %}<ul class="list">
+  {% for r in received_not_sent %}{% set h = r.household %}
+  <li class="between"><a href="{{ base }}/households/{{ h.id }}">{{ h.label_name or h.display_name }}</a>
+    {% if not h.xmas_on_list %}
+    <form method="post" action="{{ base }}/christmas/list/{{ h.id }}" class="inline"><input type="hidden" name="on" value="1"><input type="hidden" name="back" value="/christmas/{{ year }}/review"><button class="small">Add to list</button></form>
+    {% else %}<small class="muted">on the list</small>{% endif %}
+  </li>{% endfor %}
+</ul>{% else %}<p class="empty">Nobody.</p>{% endif %}
+</div>
+{% endblock %}

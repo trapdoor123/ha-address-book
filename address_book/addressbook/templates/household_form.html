@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if h else 'New household' }} · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}{{ '/households/' ~ h.id if h else '/households' }}">‹ Back</a></p>
+<h1>{{ 'Edit ' ~ h.display_name if h else 'New household' }}</h1>
+<form method="post">
+<fieldset>
+  <legend>Names</legend>
+  <label for="label_name">Envelope name</label>
+  <input id="label_name" name="label_name" type="text" value="{{ h.label_name if h }}" placeholder="e.g. Mr &amp; Mrs J Smith">
+  <div class="grid2">
+    <div><label for="surname">Family surname</label><input id="surname" name="surname" type="text" value="{{ h.surname if h }}"></div>
+    <div><label for="display_name">Short name <small class="muted">(for lists)</small></label><input id="display_name" name="display_name" type="text" value="{{ h.display_name if h }}" placeholder="e.g. Gran"></div>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Address</legend>
+  {% if h %}<p class="muted" style="margin-top:0">Use this to correct mistakes. If they've moved house, use <a href="{{ base }}/households/{{ h.id }}/move">They moved</a> so the old address is kept.</p>{% endif %}
+  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
+  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" value="{{ address.get(f, '') }}" autocomplete="off">
+  {% endfor %}
+  <div class="grid2">
+    <div><label for="town">Town</label><input id="town" name="town" type="text" value="{{ address.get('town', '') }}"></div>
+    <div><label for="county">County <small class="muted">(optional)</small></label><input id="county" name="county" type="text" value="{{ address.get('county', '') }}"></div>
+    <div><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" value="{{ address.get('postcode', '') }}" autocapitalize="characters"></div>
+    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text" value="{{ address.get('country', '') }}"></div>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Christmas card</legend>
+  <label class="check"><input type="checkbox" name="xmas_on_list" value="1" {{ 'checked' if (h and h.xmas_on_list) }}> On the Christmas card list</label>
+  <div class="seg" style="margin-top:8px">
+    <label><input type="radio" name="xmas_method" value="post" {{ 'checked' if not h or h.xmas_method != 'hand' }}><span>📮 Post</span></label>
+    <label><input type="radio" name="xmas_method" value="hand" {{ 'checked' if h and h.xmas_method == 'hand' }}><span>🤝 By hand</span></label>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Other</legend>
+  <div class="grid2">
+    <div><label for="phone">Phone</label><input id="phone" name="phone" type="tel" value="{{ h.phone if h }}"></div>
+    <div><label for="email">Email</label><input id="email" name="email" type="email" value="{{ h.email if h }}"></div>
+  </div>
+  <label for="tags">Tags <small class="muted">(comma separated, e.g. Family, Neighbours)</small></label>
+  <input id="tags" name="tags" type="text" value="{{ h.tags if h }}">
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">{{ h.notes if h }}</textarea>
+</fieldset>
+<button class="primary block">Save</button>
+</form>
+{% endblock %}

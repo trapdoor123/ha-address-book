@@ -1,0 +1,99 @@
+from datetime import date
+
+from addressbook import labels, posting
+from addressbook.textutil import (country_region, destination_countries, find_postcode, greeting_names,
+                                  is_uk_postcode, parse_members, suggest_label_names)
+
+ROYAL_MAIL_SAMPLE = """
+<html><body><h1>Get ready for Christmas 2026</h1>
+<h2>Last Posting Dates for inland services (Christmas 2026)</h2>
+<table><tr><td>Friday 18 December</td><td>2nd Class, 2nd Class Signed For</td></tr>
+<tr><td>Monday 21 December</td><td>1st Class, 1st Class Signed For, Royal Mail Tracked 24®</td></tr>
+<tr><td>Wednesday 23 December</td><td>Special Delivery Guaranteed®</td></tr></table>
+<h3>Europe</h3><table><tr><th>Destination</th><th>Recommended last posting date</th></tr>
+<tr><td>Europe</td><td>Friday 11 December</td></tr>
+<tr><td>Belgium, France, Germany, Ireland, Netherlands, Spain, Switzerland</td><td>Tuesday 15 December</td></tr></table>
+<h3>Rest of World</h3><table><tr><td>USA &amp; Canada</td><td>Saturday 12 December</td></tr>
+<tr><td>Australia</td><td>Wednesday 2nd December</td></tr></table>
+<table><tr><td></td><td>Last posting date from the UK</td><td>Last arrival at BFPO</td></tr>
+<tr><td>Operations</td><td>17 November</td><td>24 November</td></tr></table>
+</body></html>
+"""
+
+
+def test_parse_royal_mail():
+    rows = {(k, key): d for k, key, _, d in posting.parse_royal_mail(ROYAL_MAIL_SAMPLE, 2026)}
+    assert rows[("inland", "2nd")] == "2026-12-18"
+    assert rows[("inland", "1st")] == "2026-12-21"
+    assert rows[("international", "USA & Canada")] == "2026-12-12"
+    assert rows[("international", "Australia")] == "2026-12-02"
+    assert not any("Operations" in key for _, key in rows)
+
+
+def test_parse_royal_mail_wrong_year():
+    import pytest
+    with pytest.raises(ValueError):
+        posting.parse_royal_mail(ROYAL_MAIL_SAMPLE, 2027)
+
+
+def test_deadline_matching():
+    rows = posting.parse_royal_mail(ROYAL_MAIL_SAMPLE, 2026)
+    dates = [{"kind": k, "key": key, "label": label, "date": d} for k, key, label, d in rows]
+    assert posting.deadline_for(dates, "", "2nd")["date"] == "2026-12-18"
+    assert posting.deadline_for(dates, "United States of America")["date"] == "2026-12-12"
+    assert posting.deadline_for(dates, "France")["date"] == "2026-12-15"
+    assert posting.deadline_for(dates, "Austria")["date"] == "2026-12-11"  # falls back to Europe
+    assert posting.deadline_for(dates, "Japan") is None
+
+
+def test_post_by_skips_sundays_and_holidays():
+    # Birthday Tuesday 29 Dec 2026; 3 delivery days, 28 Dec is a bank holiday, 27 Dec a Sunday
+    d = posting.subtract_delivery_days(date(2026, 12, 29), 3, {"2026-12-25", "2026-12-28"})
+    assert d == date(2026, 12, 23)
+
+
+def test_postcodes():
+    assert is_uk_postcode("sw1a 1aa") and is_uk_postcode("BN1  1AA") and not is_uk_postcode("12345")
+    assert find_postcode("Anytown TT1 1AA") == ("TT1 1AA", "Anytown")
+
+
+def test_countries():
+    assert country_region("") == "uk" and country_region("England") == "uk"
+    assert country_region("Holland") == "europe" and country_region("USA") == "world"
+    assert destination_countries("USA & Canada") == {"United States", "Canada"}
+
+
+def test_parse_members():
+    members, issues = parse_members("Tom, Ann, Walter (d), Kath(erine), Lucy (Dog: Biscuit), Paul + wife", "Example")
+    names = {m["first_name"]: m for m in members}
+    assert names["Walter"]["status"] == "deceased"
+    assert names["Kath"]["notes"] == "Full name: Katherine"
+    assert names["Biscuit"]["kind"] == "pet"
+    assert any("wife" in i for i in issues)
+    assert greeting_names(members) == "Tom, Ann, Kath, Lucy, Paul & Biscuit 🐕"
+
+
+def test_suggest_label_names():
+    people = [{"kind": "person", "first_name": "Jo", "surname": "Bloggs", "title": "Mrs", "status": "current"}]
+    assert suggest_label_names("Bloggs", people)[0] == "Mrs J Bloggs"
+
+
+def test_label_fit_and_render():
+    size, lines = labels.fit(["A very long name " * 3, "1 Road"], 87, 32)
+    assert 7 <= size <= 12
+    pdf = labels.render([["Mr X", "1 Road", "Town", "AB1 2DE"]] * 20, start=10)
+    assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") >= 1
+
+
+def test_posting_check_stops_once_found(tmp_path):
+    from addressbook.db import connect, init_db, set_setting
+    conn = connect(str(tmp_path / "t.db"))
+    init_db(conn)
+    assert posting.should_fetch(conn, date(2026, 10, 1))
+    assert not posting.should_fetch(conn, date(2026, 8, 31))
+    set_setting(conn, "posting_dates_last_check", "2026-10-01T09:00:00+00:00")
+    assert not posting.should_fetch(conn, date(2026, 10, 3))   # weekly
+    assert posting.should_fetch(conn, date(2026, 10, 8))
+    posting.store_dates(conn, 2026, [("inland", "2nd", "2nd Class", "2026-12-18")], "royalmail")
+    assert not posting.should_fetch(conn, date(2026, 10, 20))  # found: stop for the year
+    assert posting.should_fetch(conn, date(2027, 9, 1))        # next year starts again

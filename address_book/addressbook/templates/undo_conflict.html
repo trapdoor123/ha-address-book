@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Undo · Address Book{% endblock %}
+{% block content %}
+<h1>Can't undo that cleanly</h1>
+<div class="card suggest">
+  <p>Some of what you're undoing has been changed again since:</p>
+  <ul>{% for c in conflicts %}<li>{{ c }}</li>{% endfor %}</ul>
+  <p>Undo anyway puts the old values back, overwriting the later changes.</p>
+</div>
+<div class="actions">
+  <form method="post" action="{{ base }}{{ action }}" class="inline">
+    <input type="hidden" name="force" value="1"><input type="hidden" name="back" value="{{ back }}">
+    <button class="danger">Undo anyway</button>
+  </form>
+  <a class="btn" href="{{ base }}{{ back }}">Cancel</a>
+</div>
+{% endblock %}

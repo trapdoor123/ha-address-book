@@ -1,0 +1,140 @@
+"""Choosing, previewing and printing address labels."""
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+
+from . import audit, labels, repo
+from .db import get_setting, get_settings, now_iso, set_setting, transaction
+from .web import current_user, get_db, redirect, render
+
+router = APIRouter()
+
+
+def _resolve(conn, item: str) -> dict | None:
+    """Turn 'h:12', 'm:5' or 'r:9' into a name and address."""
+    try:
+        kind, raw = item.split(":", 1)
+        ident = int(raw)
+    except ValueError:
+        return None
+    member = recipient = None
+    if kind == "r":
+        recipient = conn.execute("SELECT * FROM mailing_recipients WHERE id=?", (ident,)).fetchone()
+        if recipient is None:
+            return None
+        hid = recipient["household_id"]
+        if recipient["member_id"]:
+            member = repo.get_member(conn, recipient["member_id"])
+    elif kind == "m":
+        member = repo.get_member(conn, ident)
+        if member is None:
+            return None
+        hid = member["household_id"]
+    elif kind == "h":
+        hid = ident
+    else:
+        return None
+    h = repo.get_household(conn, hid)
+    if h is None:
+        return None
+    name = repo.member_name(member, title=True) if member else (h["label_name"] or h["display_name"])
+    return {"item": item, "name": name, "household": h, "address": h["address"],
+            "ok": repo.has_address(h["address"]), "recipient_id": recipient["id"] if recipient else None}
+
+
+@router.get("/labels")
+def labels_index(request: Request, conn=Depends(get_db)):
+    q = request.query_params.get("q", "")
+    rows = repo.search_households(conn, q=q) if q else repo.all_households(conn, include_archived=False)
+    jobs = [dict(r) for r in conn.execute("SELECT * FROM label_jobs ORDER BY id DESC LIMIT 10")]
+    return render(request, "labels.html", rows=rows, q=q, jobs=jobs)
+
+
+@router.get("/labels/prepare")
+def labels_prepare(request: Request, conn=Depends(get_db)):
+    p = request.query_params
+    items = [i for i in p.get("items", "").split(",") if i] + p.getlist("item")
+    resolved = [r for r in (_resolve(conn, i) for i in items) if r]
+    if not resolved:
+        return redirect(request, "/labels", "Pick at least one household")
+    settings = get_settings(conn)
+    for r in resolved:
+        r["lines"] = repo.address_lines(r["address"], settings["print_county"])
+    start = int(get_setting(conn, "next_label_position") or 1)
+    return render(request, "labels_prepare.html", items=resolved, title=p.get("title", ""),
+                  start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
+                  per_sheet=labels.per_sheet(settings["label_layout"]))
+
+
+@router.post("/labels/create")
+async def labels_create(request: Request, conn=Depends(get_db)):
+    form = await request.form()
+    settings = get_settings(conn)
+    layout = form.get("layout") if form.get("layout") in labels.LAYOUTS else settings["label_layout"]
+    n = labels.per_sheet(layout)
+    start = max(1, min(n, int(form.get("start") or 1)))
+    blocks, recipient_ids = [], []
+    count = int(form.get("count") or 0)
+    for i in range(count):
+        if not form.get(f"include_{i}"):
+            continue
+        r = _resolve(conn, form.get(f"item_{i}") or "")
+        if not r or not r["ok"]:
+            continue
+        name = (form.get(f"name_{i}") or r["name"]).strip()
+        blocks.append([name] + repo.address_lines(r["address"], settings["print_county"]))
+        if r["recipient_id"]:
+            recipient_ids.append(r["recipient_id"])
+    if not blocks:
+        return redirect(request, "/labels", "Nothing to print")
+    title = form.get("title") or ""
+    spec = {"layout": layout, "start": start, "offset_x": settings["label_offset_x"],
+            "offset_y": settings["label_offset_y"], "labels": blocks}
+    user = current_user(request)
+    with transaction(conn):
+        cur = conn.execute("INSERT INTO label_jobs(created_at, user_display, description, spec) VALUES(?,?,?,?)",
+                           (now_iso(), user.display, f"{title + ': ' if title else ''}{len(blocks)} labels",
+                            json.dumps(spec)))
+        job_id = cur.lastrowid
+        if recipient_ids:
+            batch = audit.start_batch(conn, user, f"Printed {len(recipient_ids)} labels")
+            for rid in recipient_ids:
+                audit.update(conn, batch, "mailing_recipients", rid, {"label_printed": 1})
+            audit.discard_if_empty(conn, batch)
+        used = (start - 1 + len(blocks)) % n
+        set_setting(conn, "next_label_position", used + 1)
+    return redirect(request, f"/labels/job/{job_id}")
+
+
+@router.get("/labels/job/{job_id:int}")
+def labels_job(request: Request, job_id: int, conn=Depends(get_db)):
+    job = conn.execute("SELECT * FROM label_jobs WHERE id=?", (job_id,)).fetchone()
+    if job is None:
+        raise HTTPException(404)
+    spec = json.loads(job["spec"])
+    n = labels.per_sheet(spec["layout"])
+    sheets = (spec["start"] - 1 + len(spec["labels"]) + n - 1) // n
+    return render(request, "labels_job.html", job=dict(job), spec=spec, sheets=sheets,
+                  next_pos=get_setting(conn, "next_label_position"))
+
+
+@router.get("/labels/job/{job_id:int}.pdf")
+def labels_pdf(job_id: int, conn=Depends(get_db)):
+    job = conn.execute("SELECT * FROM label_jobs WHERE id=?", (job_id,)).fetchone()
+    if job is None:
+        raise HTTPException(404)
+    spec = json.loads(job["spec"])
+    pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"])
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="labels-{job_id}.pdf"'})
+
+
+@router.get("/labels/test.pdf")
+def labels_test(conn=Depends(get_db)):
+    s = get_settings(conn)
+    pdf = labels.test_sheet(s["label_layout"], s["label_offset_x"], s["label_offset_y"])
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="label-test.pdf"'})

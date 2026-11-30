@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+{% if total == 0 %}
+<div class="card">
+  <h1>Welcome 👋</h1>
+  <p>Your address book is empty. The quickest start is to import your Excel address list. You'll get a preview before anything is saved.</p>
+  <div class="actions">
+    <a class="btn primary" href="{{ base }}/import">Import addresses</a>
+    <a class="btn" href="{{ base }}/households/new">Add a household</a>
+  </div>
+</div>
+{% endif %}
+
+{% if checks %}
+<a class="card row" href="{{ base }}/households?check=1" style="color:inherit">
+  <span style="font-size:1.4rem">🔎</span>
+  <div class="grow"><b>{{ checks }} household{{ 's' if checks != 1 }} to check</b><br><small>From the import: missing postcodes, odd names and so on</small></div>
+  <span class="muted">›</span>
+</a>
+{% endif %}
+
+<div class="card">
+  <div class="between"><h2>🎄 Christmas {{ year }}</h2><a href="{{ base }}/christmas/{{ year }}">Open ›</a></div>
+  {% if xmas %}
+    {% set s = xmas.summary %}
+    <div class="progress"><i style="width: {{ (s.sent / s.total * 100) if s.total else 0 }}%"></i></div>
+    <p><b>{{ s.sent }}</b> of {{ s.total }} cards sent · {{ s.written }} written · {{ s.received }} received</p>
+    {% for d in xmas.deadlines %}
+      <div class="deadline {{ 'urgent' if d.days <= 3 }}"><span>{{ d.label }}: post by {{ d.date | nice_date }}</span><span>{{ d.unsent }} to go</span></div>
+    {% endfor %}
+  {% elif show_start %}
+    <p>Not started yet. Starting copies everyone on your card list into this year's checklist.</p>
+    <form method="post" action="{{ base }}/christmas/{{ year }}/start"><button class="primary">Start Christmas {{ year }}</button></form>
+  {% else %}
+    <p class="muted">Christmas {{ year }} hasn't been started.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="between"><h2>🎂 Coming up</h2><a href="{{ base }}/birthdays">All ›</a></div>
+  {% if upcoming %}
+  <ul class="list">
+    {% for b in upcoming %}
+    <li class="row">
+      <div class="grow">
+        <b>{{ b.member | member_name }}</b>{% if b.turning %} <span class="badge">{{ b.turning }}</span>{% endif %}<br>
+        <small>{{ b.date | nice_date }} · {{ b.days | days_text }}{% if b.post_by %} · post by {{ b.post_by | nice_date }}{% endif %}</small>
+      </div>
+      {% if b.can_label %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ b.member.id }}">Label</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No birthdays in the next 30 days{% if total %}, or none added yet{% endif %}.</p>
+  {% endif %}
+</div>
+
+<div class="actions">
+  <a class="btn" href="{{ base }}/households/new">＋ Household</a>
+  <a class="btn" href="{{ base }}/labels">🏷️ Print labels</a>
+</div>
+{% endblock %}

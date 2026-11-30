@@ -1,0 +1,18 @@
+name: Address Book
+version: "0.1.0"
+slug: address_book
+description: Friends and family addresses, Christmas cards, birthdays and address labels
+url: https://github.com/trapdoor123/ha-address-book
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:card-account-mail-outline
+panel_title: Address Book
+homeassistant_api: true
+options: {}
+schema: {}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Import · Address Book{% endblock %}
+{% block content %}
+<h1>Import</h1>
+<div class="card">
+  <h2>1. Address list (Excel or CSV)</h2>
+  <p>Upload your spreadsheet. You'll match its columns to fields, then see a preview with anything odd highlighted. Nothing is saved until you confirm, and the whole import can be undone in one step from History.</p>
+  <form method="post" action="{{ base }}/import/excel" enctype="multipart/form-data" class="stack">
+    <input type="file" name="file" accept=".xlsx,.xlsm,.csv" required>
+    <button class="primary">Upload and map columns</button>
+  </form>
+</div>
+<div class="card">
+  <h2>2. Birthdays (CSV)</h2>
+  <p>Do this after the address list. Each birthday is matched to a person already in the address book, and you confirm the matches before anything is saved.</p>
+  <p class="muted">Columns: <code>name, day, month, year, lead_days, greeting, note</code>. Greeting is one of post, hand, message or gift. Year, lead days and note can be blank.</p>
+  <form method="post" action="{{ base }}/import/birthdays" enctype="multipart/form-data" class="stack">
+    <input type="file" name="file" accept=".csv" required>
+    <button class="primary">Upload and match</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Restore a backup</h2>
+  <p>Backups and exports are in <a href="{{ base }}/settings#data">Settings</a>.</p>
+</div>
+{% endblock %}

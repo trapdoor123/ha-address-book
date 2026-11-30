@@ -1,0 +1,89 @@
+"""Address label PDFs for label sheets (Avery J8163 to start with)."""
+from __future__ import annotations
+
+import io
+
+from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfgen import canvas
+
+LAYOUTS = {
+    "avery_j8163": {
+        "name": "Avery J8163 (A4, 14 per sheet, 99.1 × 38.1 mm)",
+        "page_w": 210.0, "page_h": 297.0, "cols": 2, "rows": 7,
+        "label_w": 99.1, "label_h": 38.1, "left": 4.65, "top": 15.1,
+        "pitch_x": 101.6, "pitch_y": 38.1, "pad_x": 6.0, "pad_y": 3.0,
+    },
+}
+FONT = "Helvetica"
+MAX_SIZE, MIN_SIZE = 12.0, 7.0
+
+
+def per_sheet(layout: str) -> int:
+    lay = LAYOUTS[layout]
+    return lay["cols"] * lay["rows"]
+
+
+def fit(lines: list[str], width_mm: float, height_mm: float) -> tuple[float, list[str]]:
+    """Largest font size (pt) at which the lines fit; truncate if even the smallest doesn't."""
+    width, height = width_mm * mm, height_mm * mm
+    size = MAX_SIZE
+    while size >= MIN_SIZE:
+        if len(lines) * size * 1.18 <= height and all(stringWidth(l, FONT, size) <= width for l in lines):
+            return size, lines
+        size -= 0.5
+    size = MIN_SIZE
+    max_lines = max(1, int(height // (size * 1.18)))
+    out = []
+    for line in lines[:max_lines]:
+        while line and stringWidth(line + "…", FONT, size) > width:
+            line = line[:-1]
+        out.append(line if stringWidth(line, FONT, size) <= width else line + "…")
+    return size, out
+
+
+def _safe(text: str) -> str:
+    # The standard PDF fonts cover Latin-1; replace anything outside it.
+    return "".join(ch if ord(ch) < 256 else "?" for ch in text.replace("’", "'"))
+
+
+def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
+           offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False) -> bytes:
+    """Render label text blocks onto sheets. `start` is the 1-based first label position."""
+    lay = LAYOUTS[layout]
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(lay["page_w"] * mm, lay["page_h"] * mm))
+    c.setTitle("Address labels")
+    n = per_sheet(layout)
+    pos = max(1, min(int(start), n)) - 1
+    for block in labels:
+        if pos >= n:
+            c.showPage()
+            pos = 0
+        col, row = pos % lay["cols"], pos // lay["cols"]
+        x0 = (lay["left"] + col * lay["pitch_x"] + offset_x) * mm
+        y_top = (lay["page_h"] - lay["top"] - row * lay["pitch_y"] - offset_y) * mm
+        if outlines:
+            c.setStrokeGray(0.75)
+            c.roundRect(x0, y_top - lay["label_h"] * mm, lay["label_w"] * mm, lay["label_h"] * mm, 2 * mm)
+        lines = [_safe(l) for l in block if l and l.strip()]
+        size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"])
+        leading = size * 1.18
+        block_h = leading * len(lines)
+        y = y_top - (lay["label_h"] * mm - block_h) / 2 - size
+        c.setFont(FONT, size)
+        c.setFillGray(0)
+        for line in lines:
+            c.drawString(x0 + lay["pad_x"] * mm, y, line)
+            y -= leading
+        pos += 1
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_sheet(layout: str = "avery_j8163", offset_x: float = 0.0, offset_y: float = 0.0) -> bytes:
+    n = per_sheet(layout)
+    blocks = [[f"Label {i + 1}", "Calibration test", f"Offset x {offset_x:+.1f} mm, y {offset_y:+.1f} mm",
+               "Text should sit inside the label", "with an even margin all round"] for i in range(n)]
+    return render(blocks, layout, 1, offset_x, offset_y, outlines=True)

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if m.id else 'Add' }} · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/households/{{ h.id }}">‹ {{ h.display_name }}</a></p>
+<h1>{{ ('Edit ' ~ (m | member_name)) if m.id else ('Add a pet' if m.kind == 'pet' else 'Add a person') }}</h1>
+<form method="post">
+<div class="seg">
+  <label><input type="radio" name="kind" value="person" {{ 'checked' if m.kind != 'pet' }}><span>Person</span></label>
+  <label><input type="radio" name="kind" value="pet" {{ 'checked' if m.kind == 'pet' }}><span>Pet</span></label>
+</div>
+<div class="grid3">
+  <div data-person><label for="title">Title</label><input id="title" name="title" type="text" value="{{ m.title or '' }}" placeholder="Mrs"></div>
+  <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" value="{{ m.first_name or '' }}" required></div>
+  <div data-person><label for="surname">Surname</label><input id="surname" name="surname" type="text" value="{{ m.surname or '' }}"></div>
+  <div data-pet hidden><label for="species">Species</label><input id="species" name="species" type="text" value="{{ m.species or '' }}" placeholder="dog"></div>
+</div>
+
+<label>Birthday</label>
+<div class="grid3">
+  <select name="bday_day" aria-label="Day"><option value="">Day</option>{% for d in range(1, 32) %}<option {{ 'selected' if m.bday_day == d }}>{{ d }}</option>{% endfor %}</select>
+  <select name="bday_month" aria-label="Month"><option value="">Month</option>{% for i in range(1, 13) %}<option value="{{ i }}" {{ 'selected' if m.bday_month == i }}>{{ MONTH_NAMES[i] }}</option>{% endfor %}</select>
+  <input name="bday_year" type="number" min="1900" max="2100" value="{{ m.bday_year or '' }}" placeholder="Year (optional)" aria-label="Year">
+</div>
+
+<div data-person>
+  <label for="greeting">For their birthday we send</label>
+  <select id="greeting" name="greeting">
+    {% for k, v in GREETINGS.items() %}<option value="{{ k }}" {{ 'selected' if m.greeting == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <label class="check" style="margin-top:12px"><input type="checkbox" name="remind" value="1" {{ 'checked' if m.remind }}> Remind me about their birthday</label>
+  <label for="lead_days">Days' notice <small class="muted">(blank = default)</small></label>
+  <input id="lead_days" name="lead_days" type="number" min="0" max="60" value="{{ m.lead_days if m.lead_days is not none else '' }}">
+</div>
+
+<label for="status">Status</label>
+<select id="status" name="status">
+  {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if m.status == k }}>{{ v }}</option>{% endfor %}
+</select>
+<label for="notes">Notes <small class="muted">(nickname, relationship…)</small></label>
+<input id="notes" name="notes" type="text" value="{{ m.notes or '' }}">
+<div class="actions"><button class="primary">Save</button></div>
+</form>
+{% if m.id %}
+<form method="post" action="{{ base }}/members/{{ m.id }}/delete" data-confirm="Remove {{ m.first_name }}? If they've moved out or passed away, changing their status keeps them on record instead.">
+  <button class="danger small">Remove from household</button>
+</form>
+{% endif %}
+{% endblock %}

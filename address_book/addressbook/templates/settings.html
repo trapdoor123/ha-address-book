@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Settings · Address Book{% endblock %}
+{% block content %}
+<h1>⚙️ Settings</h1>
+
+<form method="post" action="{{ base }}/settings" class="card" id="labels">
+  <input type="hidden" name="section" value="labels">
+  <h2>Labels</h2>
+  <label for="label_layout">Label sheet</label>
+  <select id="label_layout" name="label_layout">{% for k, l in layouts.items() %}<option value="{{ k }}" {{ 'selected' if s.label_layout == k }}>{{ l.name }}</option>{% endfor %}</select>
+  <p class="muted">If printed text doesn't sit centrally on the labels, nudge it. Positive numbers move it right or down; try half a millimetre at a time.</p>
+  <div class="grid2">
+    <div><label for="ox">Move right (mm)</label><input id="ox" type="number" step="0.5" name="label_offset_x" value="{{ s.label_offset_x }}"></div>
+    <div><label for="oy">Move down (mm)</label><input id="oy" type="number" step="0.5" name="label_offset_y" value="{{ s.label_offset_y }}"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="print_county" value="1" {{ 'checked' if s.print_county }}> Print the county (Royal Mail doesn't need it)</label>
+  <label for="our_address">Our address <small class="muted">(for return-address labels later)</small></label>
+  <textarea id="our_address" name="our_address">{{ s.our_address }}</textarea>
+  <div class="actions"><button class="primary">Save</button><a class="btn" href="{{ base }}/labels/test.pdf" target="_blank" rel="noopener">Print a test sheet</a></div>
+</form>
+
+<div class="card" id="posting">
+  <h2>Christmas posting dates {{ year }}</h2>
+  <p class="muted">Read automatically from Royal Mail's website: checked weekly from 1 September until this year's dates appear, then not again until next year. Any date you change here is kept and never overwritten.</p>
+  {% if s.posting_dates_status %}<p><small>{{ s.posting_dates_status }}</small></p>{% endif %}
+  <form method="post" action="{{ base }}/settings/posting-dates">
+    <input type="hidden" name="year" value="{{ year }}">
+    <div class="table-wrap"><table>
+      <tr><th>Service / destination</th><th>Post by</th><th>Source</th></tr>
+      {% for d in dates %}
+      <tr><td>{{ 'UK ' ~ d.key ~ ' Class' if d.key in ('1st', '2nd') else d.label }}<br><small class="muted">{{ 'UK' if d.kind == 'inland' else 'International' }}</small></td>
+        <td><input type="date" name="date_{{ d.id }}" value="{{ d.date }}"></td>
+        <td><small class="muted">{{ {'royalmail': 'Royal Mail', 'bundled': 'Built in', 'manual': 'You'}[d.source] }}</small></td></tr>
+      {% else %}
+      <tr><td colspan="3" class="muted">No dates for {{ year }} yet.</td></tr>
+      {% endfor %}
+      <tr><td><input type="text" name="new_destination" placeholder="Add a destination, e.g. Australia"></td><td><input type="date" name="new_date"></td><td></td></tr>
+    </table></div>
+    <div class="actions"><button class="primary">Save dates</button></div>
+  </form>
+  <form method="post" action="{{ base }}/settings/posting-dates/fetch"><button class="small">Check Royal Mail now</button></form>
+</div>
+
+<form method="post" action="{{ base }}/settings" class="card">
+  <input type="hidden" name="section" value="posting">
+  <h2>Posting and birthdays</h2>
+  <label>Christmas cards in the UK go</label>
+  <div class="seg">
+    <label><input type="radio" name="uk_class" value="2nd" {{ 'checked' if s.uk_class == '2nd' }}><span>2nd class</span></label>
+    <label><input type="radio" name="uk_class" value="1st" {{ 'checked' if s.uk_class == '1st' }}><span>1st class</span></label>
+  </div>
+  <p class="muted">Birthday cards: “post by” dates allow this many delivery days (Monday–Saturday, skipping bank holidays).</p>
+  <div class="grid2">
+    <div><label for="duk">UK (days)</label><input id="duk" type="number" min="1" max="15" name="delivery_days_uk" value="{{ s.delivery_days_uk }}"></div>
+    <div><label for="dov">Overseas (days)</label><input id="dov" type="number" min="1" max="30" name="delivery_days_overseas" value="{{ s.delivery_days_overseas }}"></div>
+  </div>
+  <label for="lead">Default days' notice for birthday reminders</label>
+  <input id="lead" type="number" min="0" max="60" name="default_lead_days" value="{{ s.default_lead_days }}">
+  <label for="bh">Bank holidays</label>
+  <select id="bh" name="bank_holiday_division">
+    {% for k, v in [('england-and-wales', 'England and Wales'), ('scotland', 'Scotland'), ('northern-ireland', 'Northern Ireland')] %}<option value="{{ k }}" {{ 'selected' if s.bank_holiday_division == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <p class="muted"><small>{{ s.bank_holidays | length }} bank holidays known{% if s.bank_holidays_fetched %}, updated {{ s.bank_holidays_fetched | when }}{% endif %}.</small></p>
+  <div class="actions"><button class="primary">Save</button></div>
+</form>
+
+<form method="post" action="{{ base }}/settings" class="card">
+  <input type="hidden" name="section" value="notify">
+  <h2>Notifications</h2>
+  <p class="muted">Used for posting-date news now, and for birthday reminders in the next version. Enter Home Assistant notify services, comma separated (e.g. <code>mobile_app_your_phone</code>; find yours in Developer tools → Actions, searching “notify”). Leave blank to use Home Assistant's notification panel.</p>
+  <input type="text" name="notify_targets" value="{{ s.notify_targets | join(', ') }}" placeholder="mobile_app_your_phone">
+  <div class="actions"><button class="primary">Save</button></div>
+</form>
+<form method="post" action="{{ base }}/settings/notify-test" style="margin:-4px 0 12px"><button class="small">Send a test notification</button></form>
+
+<div class="card" id="data">
+  <h2>Your data</h2>
+  <div class="actions">
+    <a class="btn" href="{{ base }}/export/addresses.xlsx">Export to Excel</a>
+    <a class="btn" href="{{ base }}/export/addresses.csv">Export to CSV</a>
+    <a class="btn" href="{{ base }}/export/backup.json">Download full backup</a>
+  </div>
+  <p class="muted">Home Assistant backups include this add-on's data too.</p>
+  <details><summary>Restore from a backup file</summary>
+    <form method="post" action="{{ base }}/restore" enctype="multipart/form-data" class="stack">
+      <p class="muted">This replaces everything in the address book with the backup's contents.</p>
+      <input type="file" name="file" accept=".json" required>
+      <input type="text" name="confirm" placeholder="Type RESTORE to confirm" autocomplete="off">
+      <button class="danger">Restore</button>
+    </form>
+  </details>
+</div>
+{% endblock %}

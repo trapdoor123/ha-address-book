@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Labels · Address Book{% endblock %}
+{% block content %}
+<h1>🏷️ Print labels</h1>
+<p class="muted">Tick the households you want labels for. For Christmas, use the <a href="{{ base }}/christmas">Christmas page</a>, which picks the posted cards for you.</p>
+<form method="get" action="{{ base }}/labels" class="row" style="margin-bottom:10px">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter households" aria-label="Filter">
+  <button>Filter</button>
+</form>
+<form method="get" action="{{ base }}/labels/prepare">
+<div class="card" style="padding:4px 14px">
+  <label class="check" style="padding:8px 0"><input type="checkbox" data-select-all=".pick"> Select all with an address</label>
+  <ul class="list">
+  {% for h in rows %}
+    <li><label class="check" style="margin:0">
+      <input type="checkbox" name="item" value="h:{{ h.id }}" class="{{ 'pick' if has_address(h.address) }}" {{ 'disabled' if not has_address(h.address) }}>
+      <span class="grow"><b>{{ h.label_name or h.display_name }}</b><br><small class="muted">{{ h.address | one_line or 'No address' }}</small></span>
+    </label></li>
+  {% else %}
+    <li class="empty">No households.</li>
+  {% endfor %}
+  </ul>
+</div>
+<button class="primary block">Next: choose start position ›</button>
+</form>
+
+{% if jobs %}
+<h2>Recent label sheets</h2>
+<div class="card" style="padding:4px 14px"><ul class="list">
+  {% for j in jobs %}<li class="between"><a href="{{ base }}/labels/job/{{ j.id }}">{{ j.description }}</a><small class="muted">{{ j.created_at | when }}</small></li>{% endfor %}
+</ul></div>
+{% endif %}
+<p><a href="{{ base }}/settings#labels">Label settings and calibration ›</a></p>
+{% endblock %}

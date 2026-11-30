@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Christmas {{ year }} · Address Book{% endblock %}
+{% block content %}
+{% set s = summary %}
+<div class="between">
+  <h1>🎄 Christmas {{ year }}</h1>
+  <a href="{{ base }}/christmas/{{ year }}/review">Review ›</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ s.total }}</b><small>cards</small></div>
+  <div class="stat"><b>{{ s.written }}</b><small>written</small></div>
+  <div class="stat"><b>{{ s.sent }}</b><small>sent</small></div>
+  <div class="stat"><b>{{ s.received }}</b><small>received</small></div>
+</div>
+<p class="muted">{{ s.post_uk }} UK post · {{ s.post_overseas }} overseas · {{ s.hand }} by hand{% if s.post_uk or s.post_overseas %} → stamps: {{ s.post_uk }} × UK{% if s.post_overseas %}, {{ s.post_overseas }} × international{% endif %}{% endif %}</p>
+
+{% if is_current %}
+  {% for d in deadlines %}
+    <div class="deadline {{ 'past' if d.days < 0 else ('urgent' if d.days <= 3 else '') }}">
+      <span>{{ d.label }}: post by {{ d.date | nice_date }}{% if d.days >= 0 %} ({{ d.days | days_text }}){% endif %}</span>
+      <span>{{ d.unsent }} of {{ d.total }} to go</span>
+    </div>
+  {% endfor %}
+  {% for r in missing %}
+    <div class="deadline"><span>No posting date for {{ r.household.address.country }}. Check Royal Mail and add it in Settings.</span></div>
+  {% endfor %}
+{% endif %}
+
+<div class="actions">
+  {% if s.to_label %}
+  <form method="post" action="{{ base }}/christmas/{{ year }}/labels" class="inline"><button class="primary">🏷️ Print {{ s.to_label }} label{{ 's' if s.to_label != 1 }}</button></form>
+  {% endif %}
+  {% if s.no_address %}<a class="btn" href="{{ base }}/households?region=noaddress">{{ s.no_address }} posted card{{ 's' if s.no_address != 1 }} without an address</a>{% endif %}
+</div>
+
+<div class="chips">
+  {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received')] %}
+  <a href="{{ base }}/christmas/{{ year }}?show={{ key }}" class="{{ 'on' if show == key }}">{{ label }} <small>{{ counts[key] }}</small></a>
+  {% endfor %}
+</div>
+
+{% for title, rows in groups if rows %}
+<h2>{{ title }} <small class="muted">{{ rows | length }}</small></h2>
+<div class="card" style="padding: 4px 12px">
+<ul class="list">
+  {% for r in rows %}
+  {% set h = r.household %}
+  <li class="recipient">
+    <div class="who">
+      <a href="{{ base }}/households/{{ h.id }}" style="color:inherit"><b>{{ h.label_name or h.display_name }}</b></a>
+      {% if r.greeting %}<div><small>✍️ {{ r.greeting }}</small></div>{% endif %}
+      <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}</small></div>
+      {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
+      {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
+      <details style="margin-top:2px"><summary><small class="muted">options</small></summary>
+        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
+          <select name="method" style="width:auto"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
+          <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> every year</label>
+          <button class="small">Change</button>
+        </form>
+        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sending?show={{ show }}" class="inline">
+          <button class="small">{{ 'Not sending this year' if r.sending else 'Sending after all' }}</button>
+        </form>
+        {% if r.method == 'post' %}
+        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/label_printed?show={{ show }}" class="inline">
+          <button class="small">{{ 'Label needs reprinting' if r.label_printed else 'Label already done' }}</button>
+        </form>
+        {% endif %}
+      </details>
+    </div>
+    <div class="toggles">
+      {% if r.sending %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/written?show={{ show }}" data-toggle data-field="written"><button class="toggle {{ 'on' if r.written }}" title="Written"><b>✍️</b>written</button></form>
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sent?show={{ show }}" data-toggle data-field="sent"><button class="toggle {{ 'on' if r.sent }}" title="Sent"><b>{{ '📮' if r.method == 'post' else '🤝' }}</b>{{ 'posted' if r.method == 'post' else 'given' }}</button></form>
+      {% endif %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/received?show={{ show }}" data-toggle data-field="received"><button class="toggle {{ 'on' if r.received }}" title="Card received"><b>📬</b>got one</button></form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+</div>
+{% else %}
+<p class="empty">{{ 'All done! 🎉' if show == 'todo' else 'Nothing here.' }}</p>
+{% endfor %}
+
+<div class="card">
+  <h3>Add to this year</h3>
+  <form method="post" action="{{ base }}/christmas/{{ year }}/add" class="stack">
+    <select name="household_id" required aria-label="Household">
+      <option value="">Choose a household…</option>
+      {% for h in others %}<option value="{{ h.id }}">{{ h.label_name or h.display_name }}{% if h.address %} · {{ h.address.town or h.address.postcode }}{% endif %}</option>{% endfor %}
+    </select>
+    <div class="seg">
+      <label><input type="radio" name="mode" value="send" checked><span>We're sending one</span></label>
+      <label><input type="radio" name="mode" value="received"><span>They sent us one</span></label>
+    </div>
+    <label class="check"><input type="checkbox" name="remember" value="1"> Also put them on the card list for future years</label>
+    <button>Add</button>
+  </form>
+  <p class="muted" style="margin-bottom:0">Someone new? <a href="{{ base }}/households/new">Add the household</a> first.</p>
+</div>
+
+{% if seasons | length > 1 %}
+<p class="muted">Other years: {% for x in seasons if x.year != year %}<a href="{{ base }}/christmas/{{ x.year }}">{{ x.year }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% endblock %}

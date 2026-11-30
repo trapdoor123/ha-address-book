@@ -1,0 +1,20 @@
+{% macro address_block(addr, name=None) -%}
+{%- set lines = addr | address_lines -%}
+{%- if name %}{{ name }}
+{% endif -%}
+{%- if lines %}{{ lines | join('\n') }}{% else %}<span class="muted">No address yet</span>{% endif -%}
+{%- endmacro %}
+
+{% macro household_badges(h) -%}
+  {% if h.xmas_on_list %}<span class="badge {{ 'green' if h.xmas_method == 'hand' else '' }}">🎄 {{ 'By hand' if h.xmas_method == 'hand' else 'Post' }}</span>{% endif %}
+  {% for t in h.tag_list %}<span class="badge {{ 'amber' if t == CHECK_TAG else '' }}">{{ t }}</span>{% endfor %}
+  {% if h.archived %}<span class="badge">Archived</span>{% endif %}
+{%- endmacro %}
+
+{% macro sheet_picker(per_sheet, start, cols=2) -%}
+<div class="sheet" role="radiogroup" aria-label="Start position">
+{% for i in range(1, per_sheet + 1) %}
+  <label><input type="radio" name="start" value="{{ i }}" {{ 'checked' if i == start }}><span class="{{ 'used' if i < start }}">{{ i }}</span></label>
+{% endfor %}
+</div>
+{%- endmacro %}

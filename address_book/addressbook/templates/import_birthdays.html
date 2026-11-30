@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Import birthdays · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/import">‹ Import</a></p>
+<h1>Match {{ rows | length }} birthdays</h1>
+<p class="muted">{{ confident }} matched confidently. {{ rows | length - confident - unmatched }} are best guesses (highlighted). {{ unmatched }} need you to choose. Pick “New person” to add someone to a household.</p>
+<form method="post" action="{{ base }}/import/birthdays/{{ s.id }}/commit">
+{% for r in rows %}
+<div class="card {{ '' if r.confident else 'suggest' }}">
+  <div class="between">
+    <b>{{ r.name }}</b>
+    <small>{% if r.day %}{{ r.day }} {{ MONTH_NAMES[r.month] }}{% if r.year %} {{ r.year }}{% endif %}{% else %}no date{% endif %} · {{ GREETINGS.get(r.greeting, '—') }}</small>
+  </div>
+  {% if r.note %}<p class="muted" style="margin:4px 0">{{ r.note }}</p>{% endif %}
+  {% if not r.day %}
+    <p class="badge amber">No date, so this one will be skipped</p>
+    <input type="hidden" name="choice_{{ r.line }}" value="skip">
+  {% else %}
+  <select name="choice_{{ r.line }}" data-newhh="nh{{ r.line }}" aria-label="Match for {{ r.name }}">
+    <option value="skip" {{ 'selected' if r.choice == 'skip' }}>— Skip —</option>
+    {% for c in r.candidates %}<option value="m:{{ c.member_id }}" {{ 'selected' if r.choice == 'm:' ~ c.member_id }}>{{ c.label }}{{ ' (has a birthday)' if c.has_birthday }}</option>{% endfor %}
+    <option value="new">＋ New person in a household…</option>
+  </select>
+  <div id="nh{{ r.line }}" hidden style="margin-top:6px">
+    <select name="newhh_{{ r.line }}" aria-label="Household for {{ r.name }}">
+      <option value="">Choose household…</option>
+      {% for h in households %}<option value="{{ h.id }}">{{ h.display_name }}</option>{% endfor %}
+    </select>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+<button class="primary block" data-confirm="Save these birthdays? You can undo this from History.">Save birthdays</button>
+</form>
+{% endblock %}

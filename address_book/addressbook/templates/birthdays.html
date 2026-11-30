@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Birthdays · Address Book{% endblock %}
+{% block content %}
+<h1>🎂 Birthdays</h1>
+<div class="chips">
+  {% for d in [30, 60, 90, 365] %}<a href="{{ base }}/birthdays?days={{ d }}" class="{{ 'on' if view == 'upcoming' and days == d }}">Next {{ d if d != 365 else 'year' }}{{ ' days' if d != 365 }}</a>{% endfor %}
+  <a href="{{ base }}/birthdays?view=months" class="{{ 'on' if view == 'months' }}">By month</a>
+</div>
+{% if missing %}<p class="muted">{{ missing }} people have no birthday yet. You can <a href="{{ base }}/import">import birthdays</a> or add them on each person.</p>{% endif %}
+
+{% if view == 'months' %}
+  {% for month, people in months if people %}
+  <h2>{{ MONTH_NAMES[month] }}</h2>
+  <div class="card" style="padding:4px 14px"><ul class="list">
+    {% for b in people %}{% set m = b.member %}
+    <li class="between {{ 'gone' if m.status != 'current' }}">
+      <span><a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m.bday_day | ordinal }}</b> · {{ m | member_name }}</a>{% if m.status != 'current' %} <span class="badge">{{ STATUSES[m.status] }}</span>{% endif %}</span>
+      <small class="muted">{{ b.household.display_name }}</small>
+    </li>{% endfor %}
+  </ul></div>
+  {% else %}<p class="empty">No birthdays yet.</p>
+  {% endfor %}
+{% else %}
+  <div class="card" style="padding:4px 14px">
+  {% if items %}
+  <ul class="list">
+    {% for b in items %}{% set m = b.member %}
+    <li class="row">
+      <div class="grow">
+        <a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m | member_name }}</b></a>{% if b.turning %} <span class="badge {{ 'red' if b.turning % 10 == 0 or b.turning == 18 or b.turning == 21 }}">turns {{ b.turning }}</span>{% endif %}<br>
+        <small>{{ b.date | nice_date('%a %-d %b') }} · {{ b.days | days_text }} · {{ GREETINGS.get(m.greeting, '') }}</small>
+        {% if b.post_by %}<br><small class="badge {{ 'red' if (b.post_by - today).days <= 2 else 'amber' }}">Post by {{ b.post_by | nice_date }}</small>{% endif %}
+        <div><small class="muted"><a href="{{ base }}/households/{{ b.household.id }}">{{ b.household.display_name }}</a></small></div>
+      </div>
+      {% if b.can_label %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ m.id }}&title={{ ('Birthday: ' ~ m.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No birthdays in the next {{ days }} days.</p>{% endif %}
+  </div>
+{% endif %}
+{% endblock %}

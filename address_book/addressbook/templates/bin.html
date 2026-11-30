@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Bin · Address Book{% endblock %}
+{% block content %}
+<h1>🗑️ Bin</h1>
+<p class="muted">Deleted households and people stay here until you empty the Bin.</p>
+<h2>Households <small class="muted">{{ households | length }}</small></h2>
+<div class="card" style="padding:4px 14px">
+{% if households %}<ul class="list">
+  {% for h in households %}
+  <li class="between"><span><b>{{ h.label_name or h.display_name }}</b><br><small class="muted">Deleted {{ h.deleted_at | when }}</small></span>
+    <form method="post" action="{{ base }}/bin/restore/households/{{ h.id }}" class="inline"><button class="small">Restore</button></form></li>
+  {% endfor %}
+</ul>{% else %}<p class="empty">Empty.</p>{% endif %}
+</div>
+<h2>People and pets <small class="muted">{{ members | length }}</small></h2>
+<div class="card" style="padding:4px 14px">
+{% if members %}<ul class="list">
+  {% for m in members %}
+  <li class="between"><span><b>{{ m | member_name }}</b> <small class="muted">from {{ m.household_name }}</small><br><small class="muted">Removed {{ m.deleted_at | when }}</small></span>
+    <form method="post" action="{{ base }}/bin/restore/members/{{ m.id }}" class="inline"><button class="small">Restore</button></form></li>
+  {% endfor %}
+</ul>{% else %}<p class="empty">Empty.</p>{% endif %}
+</div>
+{% if households or members %}
+<form method="post" action="{{ base }}/bin/empty" data-confirm="Permanently delete everything in the Bin? This can't be undone.">
+  <button class="danger">Empty the Bin</button>
+</form>
+{% endif %}
+{% endblock %}

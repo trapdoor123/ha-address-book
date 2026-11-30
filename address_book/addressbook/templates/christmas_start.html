@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Christmas {{ year }} · Address Book{% endblock %}
+{% block content %}
+<h1>🎄 Christmas {{ year }}</h1>
+<div class="card">
+  <p><b>{{ on_list }}</b> household{{ 's' if on_list != 1 }} on your card list. Starting the season copies them into a checklist for {{ year }}, so you can tick off cards as you write and send them, and print labels for the posted ones.</p>
+  <form method="post" action="{{ base }}/christmas/{{ year }}/start"><button class="primary">Start Christmas {{ year }}</button></form>
+</div>
+{% if seasons %}
+<h2>Other years</h2>
+<div class="card"><ul class="list">
+  {% for s in seasons %}<li class="between"><a href="{{ base }}/christmas/{{ s.year }}">Christmas {{ s.year }}</a><small>{{ s.sending_count }} sent · {{ s.received_count }} received</small></li>{% endfor %}
+</ul></div>
+{% endif %}
+{% endblock %}

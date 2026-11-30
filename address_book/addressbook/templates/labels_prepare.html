@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sheet_picker %}
+{% block title %}Labels · Address Book{% endblock %}
+{% block content %}
+<p><a href="javascript:history.back()">‹ Back</a></p>
+<h1>{{ title or 'Labels' }}: {{ items | length }} label{{ 's' if items | length != 1 }}</h1>
+<form method="post" action="{{ base }}/labels/create">
+<input type="hidden" name="title" value="{{ title }}">
+<input type="hidden" name="count" value="{{ items | length }}">
+<input type="hidden" name="layout" value="{{ layout }}">
+<div class="card">
+  <h3>Where on the sheet should printing start?</h3>
+  <p class="muted">{{ layouts[layout].name }}. Grey squares are labels you've already used, based on the last sheet you printed.</p>
+  {{ sheet_picker(per_sheet, start) }}
+</div>
+
+<h2>Check the names</h2>
+<p class="muted">Change the name on any label just for this print, e.g. to address a card to one person.</p>
+{% for it in items %}
+<div class="card">
+  <input type="hidden" name="item_{{ loop.index0 }}" value="{{ it.item }}">
+  <label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if it.ok else 'disabled' }}> Print this label</label>
+  {% if it.ok %}
+  <input type="text" name="name_{{ loop.index0 }}" value="{{ it.name }}" aria-label="Name on label" style="margin:6px 0">
+  <div class="label-preview address">{{ it.lines | join('\n') }}</div>
+  {% else %}
+  <p class="badge amber">{{ it.name }}: no address, so it can't be printed</p>
+  {% endif %}
+</div>
+{% endfor %}
+<button class="primary block">Make the PDF</button>
+</form>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}They moved · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/households/{{ h.id }}">‹ Back</a></p>
+<h1>{{ h.display_name }} moved house</h1>
+<div class="card"><small class="muted">Current address (will be kept as history)</small><p class="address">{{ (h.address | address_lines | join('\n')) or 'None' }}</p></div>
+<form method="post">
+<fieldset>
+  <legend>New address</legend>
+  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
+  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" autocomplete="off">
+  {% endfor %}
+  <div class="grid2">
+    <div><label for="town">Town</label><input id="town" name="town" type="text"></div>
+    <div><label for="county">County</label><input id="county" name="county" type="text"></div>
+    <div><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" autocapitalize="characters"></div>
+    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text"></div>
+  </div>
+  <label for="moved_on">Moved on</label><input id="moved_on" name="moved_on" type="date" value="{{ moved_on }}">
+</fieldset>
+<button class="primary block">Save new address</button>
+</form>
+{% endblock %}

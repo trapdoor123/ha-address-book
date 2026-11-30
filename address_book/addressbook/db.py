@@ -1,0 +1,244 @@
+"""SQLite storage: connection handling, schema and settings."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS households (
+    id INTEGER PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    label_name TEXT NOT NULL DEFAULT '',
+    surname TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    xmas_on_list INTEGER NOT NULL DEFAULT 0,
+    xmas_method TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS addresses (
+    id INTEGER PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    line1 TEXT NOT NULL DEFAULT '',
+    line2 TEXT NOT NULL DEFAULT '',
+    line3 TEXT NOT NULL DEFAULT '',
+    line4 TEXT NOT NULL DEFAULT '',
+    town TEXT NOT NULL DEFAULT '',
+    county TEXT NOT NULL DEFAULT '',
+    postcode TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT '',
+    valid_from TEXT,
+    valid_to TEXT,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_addresses_household ON addresses(household_id);
+
+CREATE TABLE IF NOT EXISTS members (
+    id INTEGER PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    kind TEXT NOT NULL DEFAULT 'person',
+    title TEXT NOT NULL DEFAULT '',
+    first_name TEXT NOT NULL DEFAULT '',
+    surname TEXT NOT NULL DEFAULT '',
+    species TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'current',
+    bday_day INTEGER,
+    bday_month INTEGER,
+    bday_year INTEGER,
+    greeting TEXT NOT NULL DEFAULT 'post',
+    remind INTEGER NOT NULL DEFAULT 1,
+    lead_days INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_members_household ON members(household_id);
+
+CREATE TABLE IF NOT EXISTS mailings (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'christmas',
+    year INTEGER,
+    track_sent INTEGER NOT NULL DEFAULT 1,
+    track_received INTEGER NOT NULL DEFAULT 1,
+    reply_label TEXT NOT NULL DEFAULT 'Card received',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS mailing_recipients (
+    id INTEGER PRIMARY KEY,
+    mailing_id INTEGER NOT NULL REFERENCES mailings(id),
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    member_id INTEGER REFERENCES members(id),
+    sending INTEGER NOT NULL DEFAULT 1,
+    method TEXT,
+    written INTEGER NOT NULL DEFAULT 0,
+    sent INTEGER NOT NULL DEFAULT 0,
+    label_printed INTEGER NOT NULL DEFAULT 0,
+    received INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_recipients_mailing ON mailing_recipients(mailing_id);
+CREATE INDEX IF NOT EXISTS ix_recipients_household ON mailing_recipients(household_id);
+
+CREATE TABLE IF NOT EXISTS posting_dates (
+    id INTEGER PRIMARY KEY,
+    year INTEGER NOT NULL,
+    kind TEXT NOT NULL,            -- 'inland' or 'international'
+    key TEXT NOT NULL,             -- e.g. '2nd', '1st', or the destination text
+    label TEXT NOT NULL,
+    date TEXT NOT NULL,            -- ISO date
+    source TEXT NOT NULL,          -- 'royalmail', 'bundled' or 'manual'
+    fetched_at TEXT NOT NULL,
+    UNIQUE(year, kind, key)
+);
+
+CREATE TABLE IF NOT EXISTS batches (
+    id INTEGER PRIMARY KEY,
+    ts TEXT NOT NULL,
+    label TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT '',
+    user_name TEXT NOT NULL DEFAULT '',
+    user_display TEXT NOT NULL DEFAULT '',
+    undone_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS revisions (
+    id INTEGER PRIMARY KEY,
+    batch_id INTEGER NOT NULL REFERENCES batches(id),
+    ts TEXT NOT NULL,
+    action TEXT NOT NULL,          -- create, update, delete, restore
+    entity TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    before TEXT,
+    after TEXT,
+    household_id INTEGER,
+    undone_by INTEGER
+);
+CREATE INDEX IF NOT EXISTS ix_revisions_entity ON revisions(entity, entity_id);
+CREATE INDEX IF NOT EXISTS ix_revisions_household ON revisions(household_id);
+CREATE INDEX IF NOT EXISTS ix_revisions_batch ON revisions(batch_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS import_sessions (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS label_jobs (
+    id INTEGER PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    user_display TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    spec TEXT NOT NULL
+);
+"""
+
+DEFAULT_SETTINGS = {
+    "our_address": "",
+    "uk_class": "2nd",
+    "label_layout": "avery_j8163",
+    "label_offset_x": 0.0,
+    "label_offset_y": 0.0,
+    "print_county": True,
+    "notify_targets": [],
+    "delivery_days_uk": 3,
+    "delivery_days_overseas": 7,
+    "default_lead_days": 7,
+    "buy_lead_days": 14,
+    "bank_holiday_division": "england-and-wales",
+    "bank_holidays": [],
+    "bank_holidays_fetched": "",
+    "posting_dates_last_check": "",
+    "posting_dates_status": "",
+}
+
+
+def data_dir() -> str:
+    path = os.environ.get("DATA_DIR", "/data")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def db_path() -> str:
+    return os.path.join(data_dir(), "addressbook.db")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def connect(path: str | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(path or db_path(), isolation_level=None, check_same_thread=False, timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA journal_mode=WAL")
+    return conn
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection):
+    """Run a block in one write transaction (rolled back on error)."""
+    if conn.in_transaction:
+        yield conn
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    else:
+        conn.execute("COMMIT")
+
+
+def row_to_dict(row) -> dict | None:
+    return dict(row) if row is not None else None
+
+
+# ---------------------------------------------------------------- settings
+def get_setting(conn: sqlite3.Connection, key: str):
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    if row is None:
+        return DEFAULT_SETTINGS.get(key)
+    return json.loads(row["value"])
+
+
+def get_settings(conn: sqlite3.Connection) -> dict:
+    out = dict(DEFAULT_SETTINGS)
+    for row in conn.execute("SELECT key, value FROM settings"):
+        out[row["key"]] = json.loads(row["value"])
+    return out
+
+
+def set_setting(conn: sqlite3.Connection, key: str, value) -> None:
+    conn.execute(
+        "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, json.dumps(value)),
+    )

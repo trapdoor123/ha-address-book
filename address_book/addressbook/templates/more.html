@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}More · Address Book{% endblock %}
+{% block content %}
+<h1>More</h1>
+<div class="card menu">
+  <a href="{{ base }}/labels"><span>🏷️</span><div class="grow"><b>Print labels</b><br><small class="muted">Choose households and print Avery J8163 sheets</small></div></a>
+  <a href="{{ base }}/import"><span>📥</span><div class="grow"><b>Import</b><br><small class="muted">Excel address list and birthdays</small></div></a>
+  <a href="{{ base }}/history"><span>🕓</span><div class="grow"><b>History</b><br><small class="muted">Who changed what, and undo</small></div></a>
+  <a href="{{ base }}/bin"><span>🗑️</span><div class="grow"><b>Bin</b><br><small class="muted">Restore deleted households and people</small></div></a>
+  <a href="{{ base }}/households?archived=1"><span>🗄️</span><div class="grow"><b>Archived households</b></div></a>
+  <a href="{{ base }}/settings"><span>⚙️</span><div class="grow"><b>Settings</b><br><small class="muted">Labels, posting dates, notifications, backups</small></div></a>
+</div>
+<p class="muted">Signed in through Home Assistant as {{ user.display }}.</p>
+{% endblock %}

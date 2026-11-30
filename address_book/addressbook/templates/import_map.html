@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Map columns · Address Book{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/import">‹ Import</a></p>
+<h1>Match the columns</h1>
+<p class="muted">{{ s.filename }}. These guesses come from the headings. Change any that are wrong. Columns like “Sent 2019” or “Rcvd 2021” become each year's Christmas history.</p>
+{% if sheet_names | length > 1 or header_row > 0 %}
+<form method="get" class="card row wrap">
+  {% if sheet_names | length > 1 %}
+  <div class="grow"><label for="sheet">Sheet</label><select id="sheet" name="sheet">{% for n in sheet_names %}<option {{ 'selected' if n == sheet }}>{{ n }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <div><label for="header_line">Headings are on row</label><input id="header_line" type="number" name="header_line" value="{{ header_row + 1 }}" min="1" style="width:90px"></div>
+  <button>Reload</button>
+</form>
+{% else %}
+<p class="muted"><a href="?header_line=2">Headings aren't on the first row?</a></p>
+{% endif %}
+<form method="post">
+<input type="hidden" name="sheet" value="{{ sheet }}">
+<input type="hidden" name="header_row" value="{{ header_row }}">
+<div class="card table-wrap" style="padding:4px 8px">
+<table>
+  <tr><th>Column</th><th>Examples</th><th>Use as</th></tr>
+  {% for h in headers %}{% set i = loop.index0 %}
+  <tr>
+    <td><b>{{ h or '(blank)' }}</b></td>
+    <td><small class="muted">{{ samples[i] | select | list | join(' · ') | truncate(60) }}</small></td>
+    <td><select name="col_{{ i }}" aria-label="Use {{ h }} as">
+      {% for key, label in fields %}<option value="{{ key }}" {{ 'selected' if mapping[i] == key }}>{{ label }}</option>{% endfor %}
+    </select></td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+<button class="primary block">Preview the import ›</button>
+</form>
+{% endblock %}

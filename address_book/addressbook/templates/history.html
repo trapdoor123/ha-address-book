@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}History · Address Book{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p class="muted">Every change, who made it, and when. Undo reverses a whole change, e.g. an entire import.</p>
+{% if users | length > 1 %}
+<div class="chips">
+  <a href="{{ base }}/history" class="{{ 'on' if not who }}">Everyone</a>
+  {% for u in users %}<a href="{{ base }}/history?user={{ u | urlencode }}" class="{{ 'on' if who == u }}">{{ u }}</a>{% endfor %}
+</div>
+{% endif %}
+{% for b in batches %}
+<div class="card">
+  <div class="between">
+    <b class="{{ 'undone' if b.undone_by }}">{{ b.label }}</b>
+    {% if b.undoable %}
+    <form method="post" action="{{ base }}/undo/batch/{{ b.id }}" class="inline" data-confirm="Undo “{{ b.label }}”?"><button class="small">Undo</button></form>
+    {% elif b.undone_by %}<span class="badge">Undone</span>{% endif %}
+  </div>
+  <small class="muted">{{ b.user_display }} · {{ b.ts | when }}{% if b.count > 1 %} · {{ b.count }} changes{% endif %}</small>
+  {% if b.count > 1 or b.lines[0] != b.label %}
+  <ul class="issues" style="color:var(--muted)">
+    {% for l in b.lines %}<li>{{ l }}</li>{% endfor %}
+    {% if b.more %}<li>…and {{ b.more }} more</li>{% endif %}
+  </ul>
+  {% endif %}
+</div>
+{% else %}
+<p class="empty">No changes yet.</p>
+{% endfor %}
+<div class="actions">
+  {% if page > 1 %}<a class="btn" href="?page={{ page - 1 }}{{ '&user=' ~ who if who }}">‹ Newer</a>{% endif %}
+  {% if more_pages %}<a class="btn" href="?page={{ page + 1 }}{{ '&user=' ~ who if who }}">Older ›</a>{% endif %}
+</div>
+{% endblock %}
