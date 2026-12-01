@@ -75,7 +75,7 @@
         <span class="grow">
           <b>{{ m | member_name(True) }}</b>{% if m.kind == 'pet' and m.species %} <small>({{ m.species }})</small>{% endif %}
           {% if m.status != 'current' %}<span class="badge">{{ STATUSES[m.status] }}</span>{% endif %}<br>
-          <small>{% if m.bday_day %}🎂 {{ m | birthday_text }}{% if m.kind == 'person' %} · {{ GREETINGS.get(m.greeting, '') }}{% endif %}{% elif m.kind == 'person' %}No birthday yet{% endif %}{% if m.notes %} · {{ m.notes }}{% endif %}</small>
+          <small>{% set age = m | age_text %}{% if m.bday_day %}🎂 {{ m | birthday_text }}{% if age %} · {{ age }}{% endif %}{% if m.kind == 'person' %} · {{ GREETINGS.get(m.greeting, '') }}{% endif %}{% elif age %}🎂 Born {{ 'about ' if 'about' in age }}{{ m.bday_year }} · {{ age }}{% elif m.kind == 'person' %}No birthday yet{% endif %}{% if m.notes %} · {{ m.notes }}{% endif %}</small>
         </span>
         <span class="muted">›</span>
       </a>

@@ -95,6 +95,23 @@ def birthday_text(m: dict) -> str:
     return text
 
 
+def age_text(m: dict, today: date | None = None) -> str:
+    """'age 30', or 'about 19' when only an estimated birth year is known; '' if unknown."""
+    year = m.get("bday_year")
+    if not year or m.get("status") == "deceased":
+        return ""
+    today = today or date.today()
+    if m.get("bday_day") and m.get("bday_month"):
+        age = today.year - year - ((m["bday_month"], m["bday_day"]) > (today.month, today.day))
+        estimated = False
+    else:
+        age, estimated = today.year - year, True
+    estimated = estimated or f"born about {year}" in (m.get("notes") or "")
+    if age < 0:
+        return ""
+    return f"about {age}" if estimated else f"age {age}"
+
+
 def days_text(n: int) -> str:
     if n == 0:
         return "today"
@@ -106,7 +123,7 @@ def days_text(n: int) -> str:
 
 
 templates.env.filters.update(
-    nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text,
+    nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
     ordinal=ordinal, address_lines=repo.address_lines, one_line=repo.one_line_address,
     member_name=repo.member_name,
 )

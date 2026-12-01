@@ -181,3 +181,15 @@ def test_name_matching():
     assert {"platt", "lark"} <= names["surnames"] and {"hugo", "gwen"} <= names["firsts"]
     gwen = {"id": 11, "kind": "person", "status": "current", "first_name": "Gwen", "surname": "Lark"}
     assert matching.named_on(names, gwen, {"surname": "Lark"}) == "name"
+
+
+def test_age_text():
+    from datetime import date
+    from addressbook.web import age_text
+    today = date(2026, 12, 1)
+    assert age_text({"bday_day": 5, "bday_month": 6, "bday_year": 1996}, today) == "age 30"
+    assert age_text({"bday_day": 25, "bday_month": 12, "bday_year": 1996}, today) == "age 29"
+    assert age_text({"bday_year": 2007, "notes": "Age 11 in 2018; born about 2007"}, today) == "about 19"
+    assert age_text({"bday_day": 1, "bday_month": 1, "bday_year": 2007, "notes": "born about 2007"}, today) == "about 19"
+    assert age_text({"bday_day": 5, "bday_month": 6, "bday_year": 1940, "status": "deceased"}, today) == ""
+    assert age_text({"bday_day": 5, "bday_month": 6}, today) == ""

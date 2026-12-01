@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- **Who lives here** shows each person's age after their birthday ("age 30"), or "about 19" when the birth year is only an estimate
+
 ## 0.1.6
 
 - **Someone listed twice:** a new data check spots a person who's in the family list at one home and also has a household elsewhere, whether they're listed there too or just named on the envelope (even by initial). **Sort out** moves their record there, or combines the two records, and can be undone
