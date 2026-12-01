@@ -2,6 +2,7 @@
 {% from "_macros.html" import household_badges %}
 {% block title %}People · Address Book{% endblock %}
 {% block content %}
+<div data-live-list>
 {% set q = params.get('q', '') %}
 <div class="between">
   <h1>{% if params.get('attention') %}Needs attention{% elif params.get('archived') %}Archived{% else %}People{% endif %} <small class="muted">{{ rows | length }}</small></h1>
@@ -46,5 +47,6 @@
 {% else %}
 <p class="empty">Nobody here{% if q %} matching “{{ q }}”{% endif %}.</p>
 {% endif %}
+</div>
 </div>
 {% endblock %}

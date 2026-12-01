@@ -34,6 +34,18 @@ There are two ways to record someone leaving a household. Which one to use depen
 
 If they already have a household in the address book, **Start their own household** says so at the top and offers to move them into it instead of making another one.
 
+## Marriages, partners and separations
+
+On a person's page, **💍 Married or a partner** records a wedding, a civil partnership or a couple. You can also use it to record a marriage that happened years ago, so its anniversary shows up.
+- **Who with:** someone already in the address book, or someone new.
+- **The date:** any part can be blank. With a day and month, the anniversary appears on the Birthdays page (turn that off if you'd rather not).
+- **Names:** keep, take the partner's, double-barrelled, or something else, plus the title (Miss → Mrs). The old name is kept, shown as "(née Lark)", and searching for it still finds them.
+- **Where they live:** no change; the partner lives here; they move in with the partner; or a new household together (with an address and Christmas card setting). A household left with nobody living in it is archived, so it doesn't get a card.
+
+**Separated?** on the partnership records a divorce, dissolution or separation with a date. Each person can go back to their earlier surname. If one of them is moving out, you go straight on to **Start their own household** for them. The partnership stays in both people's history, and **Edit** fixes dates or removes a record made by mistake.
+
+Every step is in History and can be undone.
+
 ## Someone listed twice
 
 A grown-up child is sometimes in the family list at their parents' home **and** has a household of their own. The data checks spot this. They look for the same first name and surname in two households (nicknames like Fred and Frederick count), and for an envelope name elsewhere that names them, even by initial, e.g. "Mr R Jones". Children under 16 (where the birth year is known) are skipped.
@@ -46,6 +58,8 @@ A grown-up child is sometimes in the family list at their parents' home **and** 
 Everything can be undone from History.
 
 ## Entering addresses
+
+A household with a full address (a first line, plus a postcode or town) has a **🗺️ Map** button that opens it in Google Maps. Hand-delivered cards on the Christmas page have one too.
 
 - **Paste a whole address**, such as one copied from Google Maps, into the box at the top of the address form. It's split into lines, town, county or state, postcode and country for you to check. It understands UK, US, Canadian and Australian layouts, and European ones where the postcode comes before the town.
 - **Country** offers a list as you type. Leave it blank for the UK.
@@ -78,6 +92,8 @@ On the Christmas page, choose **Start Christmas 2026**. This copies everyone on 
 Last posting dates are read from Royal Mail's website. From 1 September the add-on checks once a week until this year's dates appear (usually in October), then stops until next year. You can see the dates, change them, or check again straight away in Settings. A date you enter yourself is never overwritten.
 
 ## Labels
+
+When labels are ready, the PDF shows on the page. **Print** prints it (choose A4 and Actual size / 100%) and **Download PDF** saves a copy. If neither works in your browser, use **Open the PDF in a new tab**.
 
 You can print labels from several places:
 

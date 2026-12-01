@@ -135,6 +135,10 @@ def search_households(conn, q: str = "", tag: str = "", xmas: str = "", method: 
     from .textutil import country_region
     out = []
     ql = (q or "").strip().lower()
+    earlier = {}
+    if ql:
+        for r in conn.execute("SELECT member_id, surname FROM name_history WHERE deleted_at IS NULL"):
+            earlier.setdefault(r["member_id"], []).append(r["surname"])
     for h in all_households(conn):
         if bool(h["archived"]) != archived:
             continue
@@ -154,7 +158,8 @@ def search_households(conn, q: str = "", tag: str = "", xmas: str = "", method: 
         if ql:
             hay = " ".join([h["display_name"], h["label_name"], h["surname"], h["notes"], h["tags"],
                             *(addr.get(f, "") for f in ADDRESS_FIELDS),
-                            *(member_name(m) for m in h["members"])]).lower()
+                            *(member_name(m) for m in h["members"]),
+                            *(n for m in h["members"] for n in earlier.get(m["id"], []))]).lower()
             if not all(word in hay for word in ql.split()):
                 continue
         out.append(h)

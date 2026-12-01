@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Married or partner · Address Book{% endblock %}
+{% block content %}
+{% from "_macros.html" import address_fields, date_fields %}
+<p><a href="{{ base }}/members/{{ m.id }}/edit">‹ {{ m | member_name }}</a></p>
+<h1>{{ m.first_name }}: married or a partner</h1>
+<p class="muted">Use this for a wedding or a new couple, or to record an existing marriage so its anniversary shows up. Name changes keep the old name in {{ m.first_name }}'s history.</p>
+<form method="post">
+<fieldset>
+  <legend>Who with?</legend>
+  <select name="partner" aria-label="Partner" required>
+    <option value="">Choose…</option>
+    {% if here %}<optgroup label="{{ h.label_name or h.display_name }}">{% for p in here %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
+    <option value="new">Someone not in the address book yet…</option>
+    {% if others %}<optgroup label="Everyone else">{% for p in others %}<option value="{{ p.id }}">{{ p.name }} · {{ p.household }}</option>{% endfor %}</optgroup>{% endif %}
+  </select>
+  <div data-show-if="partner=new" hidden>
+    <div class="grid3">
+      <div><label for="new_title">Title</label><input id="new_title" name="new_title" type="text" placeholder="Mr"></div>
+      <div><label for="new_first_name">First name</label><input id="new_first_name" name="new_first_name" type="text"></div>
+      <div><label for="new_surname">Surname</label><input id="new_surname" name="new_surname" type="text"></div>
+    </div>
+  </div>
+  <div class="seg" style="margin-top:10px">
+    {% for k, v in KINDS.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if loop.first }}><span>{{ v }}</span></label>{% endfor %}
+  </div>
+  {{ date_fields('start', label='Wedding or start date') }}
+  <label class="check"><input type="checkbox" name="anniversary" value="1" checked> Show their anniversary with the birthdays</label>
+</fieldset>
+
+<fieldset>
+  <legend>Names</legend>
+  <p class="muted" style="margin-top:0"><small>Leave as they are unless a name is changing.</small></p>
+  <b>{{ m | member_name }}</b>
+  <div class="grid2">
+    <div><label for="a_title">Title</label><input id="a_title" name="a_title" type="text" value="{{ m.title or '' }}"></div>
+    <div></div>
+  </div>
+  <label class="check"><input type="radio" name="a_surname" value="keep" checked> Keep {{ m.surname or 'their surname' }}</label>
+  <label class="check"><input type="radio" name="a_surname" value="take"> Take their partner's surname</label>
+  {% if m.surname %}<label class="check"><input type="radio" name="a_surname" value="double"> {{ m.surname }}-<i>partner's surname</i></label>
+  <label class="check"><input type="radio" name="a_surname" value="double_rev"> <i>Partner's surname</i>-{{ m.surname }}</label>{% endif %}
+  <label class="check"><input type="radio" name="a_surname" value="custom"> Something else</label>
+  <input name="a_surname_custom" type="text" placeholder="New surname" aria-label="New surname for {{ m.first_name }}" data-show-if="a_surname=custom" hidden>
+  <div data-hide-if="partner=new">
+    <b style="display:block;margin-top:12px">Their partner</b>
+    <div class="grid2">
+      <div><label for="b_title">Title <small class="muted">(blank = keep)</small></label><input id="b_title" name="b_title" type="text"></div>
+      <div></div>
+    </div>
+    <label class="check"><input type="radio" name="b_surname" value="keep" checked> Keep their surname</label>
+    {% if m.surname %}<label class="check"><input type="radio" name="b_surname" value="take"> Take {{ m.surname }}</label>
+    <label class="check"><input type="radio" name="b_surname" value="double"> <i>Their surname</i>-{{ m.surname }}</label>
+    <label class="check"><input type="radio" name="b_surname" value="double_rev"> {{ m.surname }}-<i>their surname</i></label>{% endif %}
+    <label class="check"><input type="radio" name="b_surname" value="custom"> Something else</label>
+    <input name="b_surname_custom" type="text" placeholder="New surname" aria-label="New surname for their partner" data-show-if="b_surname=custom" hidden>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Where do they live?</legend>
+  <label class="check" data-hide-if="partner=new"><input type="radio" name="living" value="stay" checked> No change: they already live together, or not yet</label>
+  <label class="check"><input type="radio" name="living" value="with_a"> Their partner lives here, with {{ m.first_name }} at {{ h.label_name or h.display_name }}</label>
+  <label class="check" data-hide-if="partner=new"><input type="radio" name="living" value="with_b"> {{ m.first_name }} moves in with their partner</label>
+  <label class="check"><input type="radio" name="living" value="new"> A new household together</label>
+  <div data-show-if="living=new" hidden>
+    <label for="label_name">Envelope name <small class="muted">(you can set it afterwards)</small></label>
+    <input id="label_name" name="label_name" type="text" placeholder="e.g. Mr &amp; Mrs R Jones">
+    {{ address_fields({}, 'Their address <small class="muted">(optional)</small>') }}
+    <label class="check"><input type="checkbox" name="xmas_on_list" value="1" checked> Send them a Christmas card</label>
+    <div class="seg" style="margin-top:8px">
+      <label><input type="radio" name="xmas_method" value="post" checked><span>📮 Post</span></label>
+      <label><input type="radio" name="xmas_method" value="hand"><span>🤝 By hand</span></label>
+    </div>
+    {% if season %}<p class="muted"><small>They'll also be added to Christmas {{ season.year }}.</small></p>{% endif %}
+  </div>
+  <label class="check" style="margin-top:10px"><input type="checkbox" name="archive_empty" value="1" checked> If someone's old household is left with nobody living there, archive it (so it doesn't get a card)</label>
+</fieldset>
+<div class="actions"><button class="primary block">Save</button></div>
+</form>
+{% endblock %}

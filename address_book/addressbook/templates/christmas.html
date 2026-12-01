@@ -50,7 +50,7 @@
     <div class="who">
       <a href="{{ base }}/households/{{ h.id }}" style="color:inherit"><b>{{ h.label_name or h.display_name }}</b></a>
       {% if r.greeting %}<div><small>✍️ {{ r.greeting }}</small></div>{% endif %}
-      <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}</small></div>
+      <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
       {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
       <details style="margin-top:2px"><summary><small class="muted">options</small></summary>

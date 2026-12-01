@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import audit, birthdays, christmas, repo
+from . import audit, birthdays, christmas, relationships, repo
 from .db import get_settings, transaction
 from .routes_contacts import season_year
 from .web import current_user, get_db, redirect, render
@@ -178,4 +178,6 @@ def birthdays_view(request: Request, conn=Depends(get_db)):
         return render(request, "birthdays.html", view=view, months=birthdays.by_month(conn), days=days,
                       missing=missing)
     items = birthdays.upcoming(conn, date.today(), days, settings)
-    return render(request, "birthdays.html", view=view, items=items, days=days, missing=missing)
+    anniversaries = relationships.upcoming_anniversaries(conn, date.today(), days)
+    return render(request, "birthdays.html", view=view, items=items, days=days, missing=missing,
+                  anniversaries=anniversaries)

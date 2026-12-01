@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Separated · Address Book{% endblock %}
+{% block content %}
+{% from "_macros.html" import date_fields %}
+<p><a href="{{ base }}/members/{{ back or pa.a.id }}/edit">‹ Back</a></p>
+<h1>{{ pa.a.first_name }} and {{ pa.b.first_name }}</h1>
+<form method="post">
+<fieldset>
+  <legend>What happened?</legend>
+  <div class="seg">
+    {% for k, v in reasons.items() %}<label><input type="radio" name="reason" value="{{ k }}" {{ 'checked' if loop.first }}><span>{{ v }}</span></label>{% endfor %}
+  </div>
+  {{ date_fields('end') }}
+  <p class="muted"><small>Their anniversary stops showing. The partnership stays in their history.</small></p>
+</fieldset>
+<fieldset>
+  <legend>Names</legend>
+  {% for x in people %}{% set m = x.m %}
+  <b style="display:block;margin-top:{{ '0' if loop.first else '12px' }}">{{ m | member_name }}</b>
+  <div class="grid2"><div><label for="title_{{ m.id }}">Title</label><input id="title_{{ m.id }}" name="title_{{ m.id }}" type="text" value="{{ m.title or '' }}"></div><div></div></div>
+  <label class="check"><input type="radio" name="surname_{{ m.id }}" value="keep" checked> Keep {{ m.surname or 'their surname' }}</label>
+  {% if x.before and x.before.surname != m.surname %}<label class="check"><input type="radio" name="surname_{{ m.id }}" value="back"> Go back to {{ x.before.surname }}</label>{% endif %}
+  <label class="check"><input type="radio" name="surname_{{ m.id }}" value="custom"> Something else</label>
+  <input name="surname_custom_{{ m.id }}" type="text" placeholder="New surname" aria-label="New surname for {{ m.first_name }}" data-show-if="surname_{{ m.id }}=custom" hidden>
+  {% endfor %}
+</fieldset>
+{% if together %}
+<fieldset>
+  <legend>Is one of them moving out?</legend>
+  <label class="check"><input type="radio" name="leaver" value="" checked> Not now</label>
+  {% for x in people %}<label class="check"><input type="radio" name="leaver" value="{{ x.m.id }}"> {{ x.m.first_name }} is, and we'll write to them at their new home</label>{% endfor %}
+  <p class="muted"><small>Next you'll set up their own household, with the new address if you have it.</small></p>
+</fieldset>
+{% endif %}
+<div class="actions"><button class="primary block">Save</button></div>
+</form>
+{% endblock %}

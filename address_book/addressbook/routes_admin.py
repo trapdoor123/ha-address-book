@@ -95,12 +95,16 @@ def bin_empty(request: Request, conn=Depends(get_db)):
         for hid in dead:
             conn.execute("DELETE FROM quality_acks WHERE household_id=?", (hid,))
             conn.execute("DELETE FROM mailing_recipients WHERE household_id=?", (hid,))
-            conn.execute("DELETE FROM members WHERE household_id=?", (hid,))
+            conn.execute("UPDATE members SET deleted_at=COALESCE(deleted_at, ?) WHERE household_id=?",
+                         (audit.now_iso(), hid))
             conn.execute("DELETE FROM addresses WHERE household_id=?", (hid,))
             conn.execute("DELETE FROM households WHERE id=?", (hid,))
         conn.execute("DELETE FROM mailing_recipients WHERE deleted_at IS NOT NULL")
         conn.execute("UPDATE mailing_recipients SET member_id=NULL WHERE member_id IN"
                      " (SELECT id FROM members WHERE deleted_at IS NOT NULL)")
+        gone = "(SELECT id FROM members WHERE deleted_at IS NOT NULL)"
+        conn.execute(f"DELETE FROM name_history WHERE deleted_at IS NOT NULL OR member_id IN {gone}")
+        conn.execute(f"DELETE FROM partnerships WHERE deleted_at IS NOT NULL OR member_a IN {gone} OR member_b IN {gone}")
         conn.execute("DELETE FROM members WHERE deleted_at IS NOT NULL")
         conn.execute("DELETE FROM addresses WHERE deleted_at IS NOT NULL")
     return redirect(request, "/bin", f"Bin emptied ({len(dead)} households removed for good)")

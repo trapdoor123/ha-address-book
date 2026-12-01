@@ -9,10 +9,10 @@
 <div class="grid2">
   <div class="card"><small class="muted">Here</small>
     <p class="address"><a href="{{ base }}/households/{{ h.id }}">{{ h.label_name or h.display_name }}</a>
-{{ (h.address | address_lines | join('\n')) or 'No address' }}</p></div>
+{{ (h.address | address_lines | join('\n')) or 'No address' }}</p>{% if maps_url(h.address) %}<a class="small" href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</div>
   <div class="card"><small class="muted">Also in the address book</small>
     <p class="address"><a href="{{ base }}/households/{{ other.id }}">{{ other.label_name or other.display_name }}</a>
-{{ (other.address | address_lines | join('\n')) or 'No address' }}</p></div>
+{{ (other.address | address_lines | join('\n')) or 'No address' }}</p>{% if maps_url(other.address) %}<a class="small" href="{{ maps_url(other.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</div>
 </div>
 
 <form method="post">

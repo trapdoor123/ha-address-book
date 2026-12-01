@@ -14,7 +14,8 @@ from dataclasses import dataclass
 
 from .db import now_iso
 
-AUDITED = {"households", "addresses", "members", "mailings", "mailing_recipients", "quality_acks"}
+AUDITED = {"households", "addresses", "members", "mailings", "mailing_recipients", "quality_acks",
+           "partnerships", "name_history"}
 
 
 @dataclass
@@ -59,11 +60,15 @@ def _row(conn, table, entity_id) -> dict | None:
     return dict(row) if row else None
 
 
-def _household_of(table: str, row: dict | None) -> int | None:
+def _household_of(table: str, row: dict | None, conn: sqlite3.Connection | None = None) -> int | None:
     if not row:
         return None
     if table == "households":
         return row["id"]
+    member = row.get("member_id") if table == "name_history" else row.get("member_a") if table == "partnerships" else None
+    if member and conn is not None:
+        found = conn.execute("SELECT household_id FROM members WHERE id=?", (member,)).fetchone()
+        return found[0] if found else None
     return row.get("household_id")
 
 
@@ -93,7 +98,7 @@ def insert(conn: sqlite3.Connection, batch_id: int, table: str, values: dict) ->
     cur = conn.execute(f"INSERT INTO {table}({cols}) VALUES({marks})", tuple(values.values()))
     new_id = cur.lastrowid
     row = _row(conn, table, new_id)
-    _record(conn, batch_id, "create", table, new_id, None, row, _household_of(table, row))
+    _record(conn, batch_id, "create", table, new_id, None, row, _household_of(table, row, conn))
     return new_id
 
 
@@ -110,7 +115,7 @@ def update(conn: sqlite3.Connection, batch_id: int, table: str, entity_id: int, 
     sets = ", ".join(f"{k}=?" for k in diff)
     conn.execute(f"UPDATE {table} SET {sets} WHERE id=?", (*diff.values(), entity_id))
     before = {k: current.get(k) for k in diff}
-    _record(conn, batch_id, action, table, entity_id, before, diff, _household_of(table, current))
+    _record(conn, batch_id, action, table, entity_id, before, diff, _household_of(table, current, conn))
     return diff
 
 

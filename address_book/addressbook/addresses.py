@@ -180,3 +180,16 @@ def split_one_line(text: str) -> dict:
         addr["town"] = segs.pop()
     _fill_lines(addr, segs)
     return addr
+
+
+def maps_url(addr: dict | None) -> str:
+    """A Google Maps search link for a complete-looking address ('' if it's too thin to find)."""
+    from urllib.parse import quote_plus
+    if not addr or not (addr.get("line1") or "").strip():
+        return ""
+    if not ((addr.get("postcode") or "").strip() or (addr.get("town") or "").strip()):
+        return ""
+    parts = [addr.get(f, "") for f in ("line1", "line2", "line3", "line4", "town", "county", "postcode")]
+    country = country_name(addr.get("country", "")) or "United Kingdom"
+    query = ", ".join(p.strip() for p in parts + [country] if p and p.strip())
+    return "https://www.google.com/maps/search/?api=1&query=" + quote_plus(query)

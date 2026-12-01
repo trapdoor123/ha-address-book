@@ -38,5 +38,22 @@
   </ul>
   {% else %}<p class="empty">No birthdays in the next {{ days }} days.</p>{% endif %}
   </div>
+  {% if anniversaries %}
+  <h2>💍 Anniversaries</h2>
+  <div class="card" style="padding:4px 14px">
+  <ul class="list">
+    {% for a in anniversaries %}
+    <li class="row">
+      <div class="grow">
+        <a href="{{ base }}/members/{{ a.a.id }}/edit" style="color:inherit"><b>{{ a.a.first_name }} &amp; {{ a.b.first_name }}</b></a>{% if a.years %} <span class="badge {{ 'red' if a.years % 5 == 0 }}">{{ a.years | ordinal }}</span>{% endif %}<br>
+        <small>{{ a.date | nice_date('%a %-d %b') }} · {{ a.days | days_text }} · {{ a.kind_text }}</small>
+        <div><small class="muted"><a href="{{ base }}/households/{{ a.household.id }}">{{ a.household.display_name }}</a></small></div>
+      </div>
+      {% if a.can_label %}<a class="btn small" href="{{ base }}/labels/prepare?items=h:{{ a.household.id }}&title={{ ('Anniversary: ' ~ a.a.first_name ~ ' & ' ~ a.b.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  </div>
+  {% endif %}
 {% endif %}
 {% endblock %}

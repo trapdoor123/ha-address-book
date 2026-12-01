@@ -96,11 +96,11 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     user = current_user(request)
     with transaction(conn):
         cur = conn.execute("INSERT INTO label_jobs(created_at, user_display, description, spec) VALUES(?,?,?,?)",
-                           (now_iso(), user.display, f"{title + ': ' if title else ''}{len(blocks)} labels",
+                           (now_iso(), user.display, f"{title + ': ' if title else ''}{len(blocks)} label{'s' if len(blocks) != 1 else ''}",
                             json.dumps(spec)))
         job_id = cur.lastrowid
         if recipient_ids:
-            batch = audit.start_batch(conn, user, f"Printed {len(recipient_ids)} labels")
+            batch = audit.start_batch(conn, user, f"Printed {len(recipient_ids)} label{'s' if len(recipient_ids) != 1 else ''}")
             for rid in recipient_ids:
                 audit.update(conn, batch, "mailing_recipients", rid, {"label_printed": 1})
             audit.discard_if_empty(conn, batch)

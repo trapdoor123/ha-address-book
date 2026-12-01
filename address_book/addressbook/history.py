@@ -16,8 +16,12 @@ FIELD_LABELS = {
     "greeting": "birthday greeting", "remind": "reminders", "lead_days": "days' notice",
     "kind": "type", "sending": "sending", "method": "delivery", "written": "written",
     "sent": "sent", "received": "received", "label_printed": "label printed",
+    "start_day": "start day", "start_month": "start month", "start_year": "start year",
+    "end_day": "end day", "end_month": "end month", "end_year": "end year", "end_reason": "ended",
+    "anniversary": "anniversary shown",
 }
-SKIP = {"created_at", "sort_order", "deleted_at", "valid_from", "household_id", "mailing_id", "member_id"}
+SKIP = {"created_at", "sort_order", "deleted_at", "valid_from", "household_id", "mailing_id", "member_id",
+        "member_a", "member_b", "partnership_id"}
 
 
 def _fmt(field: str, value) -> str:
@@ -54,6 +58,12 @@ class Describer:
         if rev["entity"] in ("addresses", "quality_acks"):
             h = self._get("households", row.get("household_id"))
             return h["display_name"] if h else "address"
+        if rev["entity"] == "partnerships":
+            a, b = self._get("members", row.get("member_a")), self._get("members", row.get("member_b"))
+            return f"{a['first_name'] if a else '?'} & {b['first_name'] if b else '?'}"
+        if rev["entity"] == "name_history":
+            m = self._get("members", row.get("member_id"))
+            return repo.member_name(m) if m else "someone"
         if rev["entity"] == "mailings":
             return row.get("name", "mailing")
         if rev["entity"] == "mailing_recipients":
@@ -72,6 +82,17 @@ class Describer:
             if action in ("create", "update", "restore"):
                 return f"{subject}: “{label}” marked as fine"
             return f"{subject}: “{label}” turned back on"
+        if entity == "partnerships":
+            from .relationships import END_WORD, KINDS
+            if action == "create":
+                return f"Recorded {subject}: {KINDS.get(after.get('kind'), '').lower()}"
+            if action == "update" and after.get("end_reason"):
+                return f"{subject}: {END_WORD.get(after['end_reason'], after['end_reason'])}"
+            if action == "delete":
+                return f"Removed the record of {subject} as a couple"
+        if entity == "name_history" and action == "create":
+            old_name = " ".join(x for x in (after.get("title"), after.get("first_name"), after.get("surname")) if x)
+            return f"{subject}: previous name kept ({old_name})"
         if action == "create":
             if entity == "addresses":
                 return f"Added address for {subject}: {repo.one_line_address(after)}"
@@ -88,6 +109,9 @@ class Describer:
                 return f"{subject} moved house (old address kept)"
             return f"{subject}: address made current again"
         changes = []
+        if entity == "members" and after.get("household_id"):
+            h = self._get("households", after["household_id"])
+            changes.append(f"moved to {h['label_name'] or h['display_name'] if h else 'another household'}")
         for field, value in after.items():
             if field in SKIP:
                 continue

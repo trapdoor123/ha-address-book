@@ -91,3 +91,123 @@
     });
   });
 })();
+
+// Show or hide parts of a form depending on another field: data-show-if="name=value", data-hide-if="name=value".
+(function () {
+  const els = document.querySelectorAll("[data-show-if],[data-hide-if]");
+  if (!els.length) return;
+  function current(form, name) {
+    const field = form.querySelector("[name=" + name + "]");
+    if (!field) return "";
+    if (field.type === "radio") {
+      const on = form.querySelector("[name=" + name + "]:checked");
+      return on ? on.value : "";
+    }
+    return field.value;
+  }
+  function sync() {
+    els.forEach(function (el) {
+      const rule = el.getAttribute("data-show-if") || el.getAttribute("data-hide-if");
+      const [name, value] = rule.split("=");
+      const match = current(el.closest("form") || document, name) === value;
+      el.hidden = el.hasAttribute("data-show-if") ? !match : match;
+      if (el.hidden) {
+        el.querySelectorAll("input[type=radio]:checked").forEach(function (r) {
+          if (el.tagName === "LABEL") r.checked = false;
+        });
+      }
+    });
+  }
+  document.addEventListener("change", sync);
+  sync();
+})();
+
+// Files are fetched from inside the add-on page and saved from memory. Opening an
+// add-on URL in a new tab or a separate download often fails with "401: Unauthorized",
+// because Home Assistant only lets the add-on's own panel through.
+(function () {
+  async function fetchBlob(url) {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(res.status);
+    return res.blob();
+  }
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+  document.addEventListener("click", async function (e) {
+    const link = e.target.closest("a[data-download]");
+    if (!link) return;
+    e.preventDefault();
+    try {
+      saveBlob(await fetchBlob(link.href), link.getAttribute("data-download"));
+    } catch (err) {
+      window.location.href = link.href;
+    }
+  });
+
+  // Label PDFs: preview on the page, print the preview, or save it.
+  document.querySelectorAll("[data-pdf]").forEach(async function (box) {
+    const frame = box.querySelector("[data-pdf-frame]");
+    const status = box.querySelector("[data-pdf-status]");
+    let blob = null;
+    function say(text) { if (status) { status.textContent = text; status.hidden = !text; } }
+    try {
+      blob = await fetchBlob(box.getAttribute("data-pdf"));
+      if (frame) frame.src = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+    } catch (err) {
+      say("Couldn't load the PDF here. Use the link below instead.");
+    }
+    const printBtn = box.querySelector("[data-pdf-print]");
+    if (printBtn) printBtn.addEventListener("click", function () {
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch (err) {
+        say("Your browser wouldn't print from here. Download the PDF and print that.");
+      }
+    });
+    const saveBtn = box.querySelector("[data-pdf-save]");
+    if (saveBtn) saveBtn.addEventListener("click", async function () {
+      try {
+        saveBlob(blob || await fetchBlob(box.getAttribute("data-pdf")), box.getAttribute("data-filename") || "labels.pdf");
+      } catch (err) {
+        say("Couldn't download the PDF. Use the link below instead.");
+      }
+    });
+  });
+})();
+
+// Search as you type on the People list.
+(function () {
+  const list = document.querySelector("[data-live-list]");
+  const box = document.querySelector("header .search input[name=q]");
+  if (!list || !box) return;
+  let timer = null, last = box.value;
+  box.addEventListener("input", function () {
+    clearTimeout(timer);
+    timer = setTimeout(async function () {
+      const q = box.value.trim();
+      if (q === last) return;
+      last = q;
+      const url = new URL(window.location.href);
+      if (q) url.searchParams.set("q", q); else url.searchParams.delete("q");
+      try {
+        const res = await fetch(url.toString(), { credentials: "same-origin" });
+        if (!res.ok || box.value.trim() !== q) return;
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        const fresh = doc.querySelector("[data-live-list]");
+        if (fresh) {
+          list.innerHTML = fresh.innerHTML;
+          history.replaceState(null, "", url.toString());
+        }
+      } catch (err) { /* Enter still searches the old way */ }
+    }, 250);
+  });
+})();

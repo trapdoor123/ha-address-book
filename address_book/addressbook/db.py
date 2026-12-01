@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS households (
@@ -26,6 +26,42 @@ CREATE TABLE IF NOT EXISTS households (
     created_at TEXT NOT NULL,
     deleted_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS partnerships (
+    id INTEGER PRIMARY KEY,
+    member_a INTEGER NOT NULL REFERENCES members(id),
+    member_b INTEGER NOT NULL REFERENCES members(id),
+    kind TEXT NOT NULL DEFAULT 'married',
+    start_day INTEGER,
+    start_month INTEGER,
+    start_year INTEGER,
+    anniversary INTEGER NOT NULL DEFAULT 1,
+    end_reason TEXT NOT NULL DEFAULT '',
+    end_day INTEGER,
+    end_month INTEGER,
+    end_year INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_partnerships_a ON partnerships(member_a);
+CREATE INDEX IF NOT EXISTS ix_partnerships_b ON partnerships(member_b);
+
+CREATE TABLE IF NOT EXISTS name_history (
+    id INTEGER PRIMARY KEY,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    title TEXT NOT NULL DEFAULT '',
+    first_name TEXT NOT NULL DEFAULT '',
+    surname TEXT NOT NULL DEFAULT '',
+    until_day INTEGER,
+    until_month INTEGER,
+    until_year INTEGER,
+    reason TEXT NOT NULL DEFAULT '',
+    partnership_id INTEGER REFERENCES partnerships(id),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_name_history_member ON name_history(member_id);
 
 CREATE TABLE IF NOT EXISTS quality_acks (
     id INTEGER PRIMARY KEY,

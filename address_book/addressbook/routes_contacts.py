@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import addresses, audit, birthdays, christmas, history, matching, quality, repo
+from . import addresses, audit, birthdays, christmas, history, matching, quality, relationships, repo
 from .db import get_settings, transaction
 from .textutil import display_name_for, greeting_names, join_names, suggest_label_names
 from .web import current_user, get_db, redirect, render
@@ -136,7 +136,8 @@ def household_detail(request: Request, hid: int, conn=Depends(get_db)):
     quality.annotate(conn, [h])
     return render(request, "household.html", h=h, greeting=greeting_names(h["members"]),
                   suggestions=suggestions, xmas_history=christmas.household_history(conn, hid),
-                  revisions=history.household_revisions(conn, hid))
+                  revisions=history.household_revisions(conn, hid),
+                  extras=relationships.member_extras(conn, h["members"]))
 
 
 @router.get("/households/{hid}/edit")
@@ -273,7 +274,9 @@ def member_edit(request: Request, mid: int, conn=Depends(get_db)):
     if m is None or m["deleted_at"]:
         raise HTTPException(404)
     h = _household_or_404(conn, m["household_id"])
-    return render(request, "member_form.html", h=h, m=m)
+    return render(request, "member_form.html", h=h, m=m,
+                  partnerships=relationships.partnerships_of(conn, mid),
+                  previous_names=relationships.previous_names(conn, mid))
 
 
 @router.post("/members/{mid}/edit")

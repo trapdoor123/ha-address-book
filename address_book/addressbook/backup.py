@@ -11,7 +11,8 @@ from . import repo
 from .db import SCHEMA_VERSION, now_iso, transaction
 from .textutil import greeting_names
 
-TABLES = ["households", "addresses", "members", "mailings", "mailing_recipients", "quality_acks", "posting_dates",
+TABLES = ["households", "addresses", "members", "partnerships", "name_history", "mailings", "mailing_recipients",
+          "quality_acks", "posting_dates",
           "batches", "revisions", "settings", "label_jobs"]
 COLUMNS = ["Envelope name", "Name", "Surname", "Address line 1", "Address line 2", "Address line 3",
            "Address line 4", "Town", "County", "Postcode", "Country", "Christmas card", "Delivery",

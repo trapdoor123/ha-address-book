@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.8
+
+- **Marriages, civil partnerships and couples:** record them from a person's page, with a date, name changes (the old name is kept and searchable, shown as "née …"), and where they'll live, including a new household together. Partners show in Who lives here
+- **Separations and divorces**, with an optional return to an earlier surname and a link straight on to Start their own household for whoever moves out
+- **Anniversaries** of current marriages and partnerships show on the Birthdays page, with a label button
+- **Label PDFs** now show on the page with **Print** and **Download** buttons. This fixes "401: Unauthorized" when opening the PDF from inside Home Assistant. Exports and backups download the same way
+- **Search as you type** on the People list
+- **🗺️ Map** links to Google Maps for complete addresses, including hand deliveries on the Christmas page
+- Ages appear in brackets after the birthday, e.g. "9 January 1992 (34)"
+- History describes people moving between households, and partnerships
+
 ## 0.1.7
 
 - **Who lives here** shows each person's age after their birthday ("age 30"), or "about 19" when the birth year is only an estimate

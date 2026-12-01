@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import addresses, repo
+from . import addresses, relationships, repo
 from .audit import User
 from .birthdays import ordinal
 from .db import connect
@@ -96,7 +96,7 @@ def birthday_text(m: dict) -> str:
 
 
 def age_text(m: dict, today: date | None = None) -> str:
-    """'age 30', or 'about 19' when only an estimated birth year is known; '' if unknown."""
+    """'30', or 'about 19' when only an estimated birth year is known; '' if unknown."""
     year = m.get("bday_year")
     if not year or m.get("status") == "deceased":
         return ""
@@ -109,7 +109,7 @@ def age_text(m: dict, today: date | None = None) -> str:
     estimated = estimated or f"born about {year}" in (m.get("notes") or "")
     if age < 0:
         return ""
-    return f"about {age}" if estimated else f"age {age}"
+    return f"about {age}" if estimated else str(age)
 
 
 def days_text(n: int) -> str:
@@ -129,5 +129,5 @@ templates.env.filters.update(
 )
 templates.env.globals.update(
     GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES,
-    has_address=repo.has_address, COUNTRIES=addresses.COUNTRIES,
+    has_address=repo.has_address, COUNTRIES=addresses.COUNTRIES, END_WORDS=relationships.END_WORD, maps_url=addresses.maps_url,
 )

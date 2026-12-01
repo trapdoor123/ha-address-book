@@ -42,6 +42,24 @@
 </form>
 {% if m.id and m.kind == 'person' %}
 <div class="card" style="margin-top:16px">
+  <div class="between"><b>Partner</b><a class="btn small" href="{{ base }}/members/{{ m.id }}/partner">💍 Married or a partner</a></div>
+  {% if partnerships %}
+  <ul class="list">
+    {% for p in partnerships %}
+    <li class="between {{ 'gone' if not p.active }}">
+      <span>{{ p.kind_text }}{% if p.partner %} · <a href="{{ base }}/members/{{ p.partner.id }}/edit">{{ p.partner | member_name }}</a>{% endif %}<br>
+        <small class="muted">{% if p.since %}Since {{ p.since }}{% endif %}{% if not p.active %}{{ ' · ' if p.since }}{{ END_WORDS.get(p.end_reason, p.end_reason) | capitalize }}{% if p.until %} {{ p.until }}{% endif %}{% endif %}{% if p.partner and p.partner.status == 'deceased' %} · passed away{% endif %}</small></span>
+      <span>{% if p.active %}<a href="{{ base }}/partnerships/{{ p.id }}/end?from={{ m.id }}">Separated?</a> · {% endif %}<a href="{{ base }}/partnerships/{{ p.id }}/edit?from={{ m.id }}">Edit</a></span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted" style="margin:6px 0 0">None recorded. Record a marriage to see the anniversary with the birthdays.</p>{% endif %}
+  {% if previous_names %}
+  <p style="margin:10px 0 4px"><b>Previous names</b></p>
+  <ul class="list">{% for n in previous_names %}<li>{{ (n.title ~ ' ' if n.title) ~ n.first_name ~ ' ' ~ n.surname }} <small class="muted">{% if n.until %}until {{ n.until }}{% endif %}{% if n.reason_text %} ({{ n.reason_text }}){% endif %}</small></li>{% endfor %}</ul>
+  {% endif %}
+</div>
+<div class="card" style="margin-top:16px">
   <b>Have they set up home somewhere else?</b>
   <p class="muted">If {{ m.first_name }} now has a household of their own that you write to separately, give them one. Their birthday and history go with them. If you still send them a card at this address instead, change their status above.</p>
   <a class="btn small" href="{{ base }}/members/{{ m.id }}/split">🏠 Start their own household</a>

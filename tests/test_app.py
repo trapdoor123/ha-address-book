@@ -95,7 +95,7 @@ def test_household_crud_history_and_move(client, conn):
                                              "xmas_on_list": "1", "xmas_method": "post"})
     hid = household_id(conn, "Test")
     assert conn.execute("SELECT postcode FROM addresses WHERE household_id=?", (hid,)).fetchone()[0] == "AB1 2DE"
-    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Tom", "title": "Mr"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Theo", "title": "Mr"})
     client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Tina", "title": "Mrs"})
     tina = conn.execute("SELECT id FROM members WHERE first_name='Tina'").fetchone()[0]
     r = client.post(f"/members/{tina}/edit", data={"kind": "person", "first_name": "Tina", "title": "Mrs",
@@ -386,3 +386,99 @@ def test_paste_address_and_country_list(client, conn):
     from addressbook import repo
     # the state is printed even when the county line is turned off for UK labels
     assert repo.address_lines(dict(addr), include_county=False) == ["1 Main St", "Springfield IL 62704", "UNITED STATES"]
+
+
+def _member_id(conn, first, hid=None):
+    sql, args = "SELECT id FROM members WHERE first_name=? AND deleted_at IS NULL", [first]
+    if hid:
+        sql += " AND household_id=?"
+        args.append(hid)
+    return conn.execute(sql, args).fetchone()[0]
+
+
+def test_marriage_name_change_and_moving_in(client, conn):
+    from datetime import date, timedelta
+    soon = date.today() + timedelta(days=5)
+    bride_home = _household(client, conn, "Mr & Mrs B Lark", "Lark", [{"first_name": "Bram"}, {"first_name": "Tess", "title": "Miss"}])
+    groom_home = _household(client, conn, "Mr H Platt", "Platt", [{"first_name": "Hugo", "title": "Mr"}], postcode="CD3 4EF", town="Leeds")
+    tess, hugo = _member_id(conn, "Tess"), _member_id(conn, "Hugo")
+    page = client.get(f"/members/{tess}/partner").text
+    assert "Hugo Platt · Mr H Platt" in page and "Keep Lark" in page
+    r = client.post(f"/members/{tess}/partner", data={
+        "partner": str(hugo), "kind": "married", "start_day": str(soon.day), "start_month": str(soon.month),
+        "start_year": "2019", "anniversary": "1", "a_title": "Mrs", "a_surname": "take", "b_surname": "keep",
+        "living": "with_b", "archive_empty": "1"})
+    assert "Recorded: Tess and Hugo got married" in r.text
+    t = conn.execute("SELECT * FROM members WHERE id=?", (tess,)).fetchone()
+    assert (t["title"], t["surname"], t["household_id"]) == ("Mrs", "Platt", groom_home)
+    old = conn.execute("SELECT * FROM name_history WHERE member_id=?", (tess,)).fetchone()
+    assert (old["title"], old["surname"], old["reason"], old["until_year"]) == ("Miss", "Lark", "married", 2019)
+    # Shown on the household and the person, found by her old surname
+    hh = client.get(f"/households/{groom_home}").text
+    assert "(née Lark)" in hh and "married to Hugo" in hh and "married to Tess" in hh
+    assert "Previous names" in client.get(f"/members/{tess}/edit").text
+    assert "Mr H Platt" in client.get("/households?q=lark").text
+    assert "moved in with Hugo" in conn.execute("SELECT notes FROM households WHERE id=?", (bride_home,)).fetchone()[0]
+    # Anniversary with the birthdays
+    bd = client.get("/birthdays?days=30").text
+    assert "Anniversaries" in bd and "Tess &amp; Hugo" in bd
+    # Divorce: she goes back to her old name, and he moves out
+    pid = conn.execute("SELECT id FROM partnerships").fetchone()[0]
+    assert "Go back to Lark" in client.get(f"/partnerships/{pid}/end").text
+    r = client.post(f"/partnerships/{pid}/end", data={"reason": "divorced", "end_year": "2025",
+                                                       f"surname_{tess}": "back", f"title_{tess}": "Ms",
+                                                       f"title_{hugo}": "Mr", "leaver": str(hugo)})
+    assert "set up Hugo&#39;s own household" in r.text
+    t = conn.execute("SELECT * FROM members WHERE id=?", (tess,)).fetchone()
+    assert (t["title"], t["surname"]) == ("Ms", "Lark")
+    assert "Tess &amp; Hugo" not in client.get("/birthdays?days=30").text
+    assert "Divorced 2025" in client.get(f"/members/{tess}/edit").text
+
+
+def test_new_partner_new_household_and_undo(client, conn):
+    home = _household(client, conn, "Mr & Mrs G Wren", "Wren", [{"first_name": "Gus"}, {"first_name": "Ivo"}])
+    ivo = _member_id(conn, "Ivo")
+    r = client.post(f"/members/{ivo}/partner", data={
+        "partner": "new", "new_first_name": "Olly", "new_surname": "Marsh", "kind": "civil",
+        "a_surname": "double", "living": "new", "label_name": "Ivo & Olly Wren-Marsh", "line1": "4 Pond Lane",
+        "town": "Testville", "postcode": "AB1 2DE", "xmas_on_list": "1", "xmas_method": "hand", "archive_empty": "1"})
+    assert "became civil partners" in r.text
+    new = conn.execute("SELECT * FROM households WHERE label_name='Ivo & Olly Wren-Marsh'").fetchone()
+    people = {m["first_name"]: dict(m) for m in conn.execute("SELECT * FROM members WHERE household_id=? AND deleted_at IS NULL", (new["id"],))}
+    assert set(people) == {"Ivo", "Olly"} and people["Ivo"]["surname"] == "Wren-Marsh"
+    assert not conn.execute("SELECT archived FROM households WHERE id=?", (home,)).fetchone()[0]  # Gus still lives there
+    batch = conn.execute("SELECT id FROM batches WHERE label LIKE 'Ivo and Olly%'").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT household_id, surname FROM members WHERE id=?", (ivo,)).fetchone()[:] == (home, "Wren")
+    assert conn.execute("SELECT deleted_at FROM partnerships").fetchone()[0] is not None
+
+
+def test_existing_couple_edit_and_remove(client, conn):
+    home = _household(client, conn, "Mr & Mrs T Heron", "Heron", [{"first_name": "Toby"}, {"first_name": "Ruth"}])
+    toby, ruth = _member_id(conn, "Toby"), _member_id(conn, "Ruth")
+    client.post(f"/members/{toby}/partner", data={"partner": str(ruth), "kind": "married", "start_year": "1980",
+                                                 "living": "stay"})
+    pid = conn.execute("SELECT id FROM partnerships").fetchone()[0]
+    assert conn.execute("SELECT COUNT(*) FROM name_history").fetchone()[0] == 0
+    client.post(f"/partnerships/{pid}/edit", data={"kind": "married", "start_day": "3", "start_month": "6",
+                                                   "start_year": "1980", "anniversary": "1", "back": str(toby)})
+    assert conn.execute("SELECT start_day FROM partnerships").fetchone()[0] == 3
+    assert "Ruth" not in client.get(f"/members/{toby}/partner").text.split("Everyone else")[0].split("Choose")[1]
+    client.post(f"/partnerships/{pid}/edit", data={"remove": "1", "back": str(toby)})
+    assert "None recorded" in client.get(f"/members/{toby}/edit").text
+    # Bin emptying copes with partnerships
+    client.post("/bin/empty")
+    assert conn.execute("SELECT COUNT(*) FROM partnerships").fetchone()[0] == 0
+
+
+def test_map_links_pdf_page_and_live_list(client, conn):
+    hid = _household(client, conn, "Mr B Finch", "Finch", line1="9 New Street", town="Leeds", postcode="LS6 3AA")
+    page = client.get(f"/households/{hid}").text
+    assert "https://www.google.com/maps/search/?api=1&amp;query=9+New+Street%2C+Leeds%2C+LS6+3AA%2C+United+Kingdom" in page
+    client.post("/households/new", data={"label_name": "Mr C Thin", "surname": "Thin", "town": "Leeds"})
+    assert "google.com/maps" not in client.get(f"/households/{household_id(conn, 'Thin')}").text
+    assert "data-live-list" in client.get("/households").text
+    r = client.post("/labels/create", data={"count": "1", "start": "1", "layout": "avery_j8163", "title": "Test",
+                                            "item_0": f"h:{hid}", "include_0": "1"})
+    assert "data-pdf=" in r.text and "data-pdf-print" in r.text and "Open the PDF in a new tab" in r.text
+    assert 'data-download="address-book-backup.json"' in client.get("/settings").text

@@ -17,6 +17,7 @@ from .db import connect, get_setting, init_db
 from .routes_admin import router as admin_router
 from .routes_christmas import router as christmas_router
 from .routes_contacts import router as contacts_router
+from .routes_relationships import router as relationships_router
 from .routes_import import router as import_router
 from .routes_labels import router as labels_router
 from .web import BASE_DIR
@@ -78,5 +79,5 @@ async def ingress_only(request: Request, call_next):
 
 
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
-for r in (contacts_router, christmas_router, labels_router, import_router, admin_router):
+for r in (contacts_router, relationships_router, christmas_router, labels_router, import_router, admin_router):
     app.include_router(r)

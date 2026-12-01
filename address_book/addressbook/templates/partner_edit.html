@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Partnership · Address Book{% endblock %}
+{% block content %}
+{% from "_macros.html" import date_fields %}
+<p><a href="{{ base }}/members/{{ back or pa.a.id }}/edit">‹ Back</a></p>
+<h1>{{ pa.a.first_name }} and {{ pa.b.first_name }}</h1>
+<form method="post">
+<input type="hidden" name="back" value="{{ back or pa.a.id }}">
+<div class="seg">
+  {% for k, v in KINDS.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if pa.kind == k }}><span>{{ v }}</span></label>{% endfor %}
+</div>
+{{ date_fields('start', pa.start_day, pa.start_month, pa.start_year, 'Wedding or start date') }}
+<label class="check"><input type="checkbox" name="anniversary" value="1" {{ 'checked' if pa.anniversary }}> Show their anniversary with the birthdays</label>
+{% if pa.end_reason %}
+<fieldset>
+  <legend>Ended</legend>
+  <div class="seg">{% for k, v in reasons.items() %}<label><input type="radio" name="reason" value="{{ k }}" {{ 'checked' if pa.end_reason == k }}><span>{{ v }}</span></label>{% endfor %}</div>
+  {{ date_fields('end', pa.end_day, pa.end_month, pa.end_year) }}
+  <label class="check"><input type="checkbox" name="reopen" value="1"> That was a mistake: they're still together</label>
+</fieldset>
+{% endif %}
+<label for="notes">Notes</label><input id="notes" name="notes" type="text" value="{{ pa.notes }}">
+<div class="actions"><button class="primary">Save</button></div>
+</form>
+<form method="post" data-confirm="Remove this record? Name changes stay as they are; use History to undo those.">
+  <input type="hidden" name="back" value="{{ back or pa.a.id }}">
+  <button class="danger small" name="remove" value="1">Remove this record</button>
+</form>
+{% endblock %}

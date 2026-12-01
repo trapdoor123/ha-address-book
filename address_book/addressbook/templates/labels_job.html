@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Labels ready · Address Book{% endblock %}
 {% block content %}
+{% set pdf = base ~ '/labels/job/' ~ job.id ~ '.pdf' %}
 <h1>Labels ready ✓</h1>
-<div class="card">
+<div class="card" data-pdf="{{ pdf }}" data-filename="labels-{{ job.id }}.pdf">
   <p><b>{{ job.description }}</b><br>
   {{ spec.labels | length }} label{{ 's' if spec.labels | length != 1 }} on {{ sheets }} sheet{{ 's' if sheets != 1 }}, starting at position {{ spec.start }}.</p>
   <div class="actions">
-    <a class="btn primary" href="{{ base }}/labels/job/{{ job.id }}.pdf">Open the PDF</a>
-    <a class="btn" href="{{ base }}/labels/job/{{ job.id }}.pdf" target="_blank" rel="noopener">Open in a new tab</a>
+    <button type="button" class="btn primary" data-pdf-print>🖨️ Print</button>
+    <button type="button" class="btn" data-pdf-save>⬇️ Download PDF</button>
   </div>
+  <p class="muted" data-pdf-status hidden></p>
+  <iframe class="pdf-preview" title="Label sheet preview" data-pdf-frame></iframe>
   <p class="muted">When printing, choose <b>A4</b> and <b>Actual size / 100%</b> (not “Fit to page”). Load the label sheet the right way up.{% if next_pos and next_pos > 1 %} Next time, printing will start at label {{ next_pos }}.{% endif %}</p>
   <p class="muted">If the text sits too high, low or to one side, adjust the offsets in <a href="{{ base }}/settings#labels">label settings</a>.</p>
+  <p class="muted"><small>Buttons not working? <a href="{{ pdf }}" target="_blank" rel="noopener">Open the PDF in a new tab</a>, then print or download it from there.</small></p>
 </div>
 <p><a href="{{ base }}/labels">‹ More labels</a> · <a href="{{ base }}/christmas">Christmas ›</a></p>
 {% endblock %}

@@ -42,3 +42,12 @@
   {{ caller() if caller }}
 </fieldset>
 {%- endmacro %}
+
+{% macro date_fields(prefix, day=None, month=None, year=None, label='Date') -%}
+<label>{{ label }} <small class="muted">(any part can be left blank)</small></label>
+<div class="grid3">
+  <select name="{{ prefix }}_day" aria-label="Day"><option value="">Day</option>{% for d in range(1, 32) %}<option {{ 'selected' if day == d }}>{{ d }}</option>{% endfor %}</select>
+  <select name="{{ prefix }}_month" aria-label="Month"><option value="">Month</option>{% for i in range(1, 13) %}<option value="{{ i }}" {{ 'selected' if month == i }}>{{ MONTH_NAMES[i] }}</option>{% endfor %}</select>
+  <input name="{{ prefix }}_year" type="number" min="1900" max="2100" value="{{ year or '' }}" placeholder="Year" aria-label="Year">
+</div>
+{%- endmacro %}
