@@ -211,3 +211,93 @@
     }, 250);
   });
 })();
+
+// Country picker: type to filter, or tap ▾ for the whole list. Free text is still allowed.
+(function () {
+  function plain(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  document.querySelectorAll("[data-combo]").forEach(function (box) {
+    const input = box.querySelector("[data-combo-input]");
+    const list = box.querySelector("[data-combo-list]");
+    const toggle = box.querySelector("[data-combo-toggle]");
+    const options = JSON.parse(box.querySelector("[data-combo-options]").textContent);
+    let shown = [], active = -1;
+
+    function open(all) {
+      const q = plain(input.value.trim());
+      if (all || !q) {
+        shown = options.slice();
+      } else {
+        const starts = options.filter(function (o) { return plain(o).startsWith(q); });
+        const within = options.filter(function (o) { return !plain(o).startsWith(q) && plain(o).includes(q); });
+        shown = starts.concat(within);
+      }
+      list.innerHTML = "";
+      shown.forEach(function (o, i) {
+        const li = document.createElement("li");
+        li.textContent = o;
+        li.setAttribute("role", "option");
+        li.id = list.id + "-" + i;
+        // Keep the text box focused when an option is pressed, then choose it.
+        li.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+        li.addEventListener("mousedown", function (e) { e.preventDefault(); });
+        li.addEventListener("click", function () { choose(o); });
+        list.appendChild(li);
+      });
+      if (!shown.length) {
+        const li = document.createElement("li");
+        li.className = "none";
+        li.textContent = "Not in the list. That's fine, it'll be saved as typed.";
+        list.appendChild(li);
+      }
+      active = -1;
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      const current = shown.indexOf(input.value.trim());
+      if (current >= 0) highlight(current);
+    }
+    function close() {
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+    function highlight(i) {
+      const items = list.querySelectorAll("li[role=option]");
+      items.forEach(function (li) { li.classList.remove("active"); });
+      if (i < 0 || i >= items.length) { active = -1; return; }
+      active = i;
+      items[i].classList.add("active");
+      items[i].scrollIntoView({ block: "nearest" });
+      input.setAttribute("aria-activedescendant", items[i].id);
+    }
+    function choose(o) {
+      input.value = o;
+      close();
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    input.addEventListener("input", function () { open(false); });
+    // Tapping a box that already holds a country shows the whole list, so it's easy to change.
+    input.addEventListener("click", function () { if (list.hidden) open(options.indexOf(input.value.trim()) >= 0); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (list.hidden) open(false); else highlight(Math.min(active + 1, shown.length - 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        highlight(Math.max(active - 1, 0));
+      } else if (e.key === "Enter" && !list.hidden && active >= 0) {
+        e.preventDefault();
+        choose(shown[active]);
+      } else if (e.key === "Escape" || e.key === "Tab") {
+        close();
+      }
+    });
+    input.addEventListener("blur", function () { setTimeout(close, 150); });
+    toggle.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+    toggle.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    toggle.addEventListener("click", function () {
+      if (list.hidden) { input.focus(); open(true); } else { close(); }
+    });
+    document.addEventListener("click", function (e) { if (!box.contains(e.target)) close(); });
+  });
+})();

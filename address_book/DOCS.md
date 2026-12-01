@@ -62,7 +62,7 @@ Everything can be undone from History.
 A household with a full address (a first line, plus a postcode or town) has a **🗺️ Map** button that opens it in Google Maps. Hand-delivered cards on the Christmas page have one too.
 
 - **Paste a whole address**, such as one copied from Google Maps, into the box at the top of the address form. It's split into lines, town, county or state, postcode and country for you to check. It understands UK, US, Canadian and Australian layouts, and European ones where the postcode comes before the town.
-- **Country** offers a list as you type. Leave it blank for the UK.
+- **Country** offers a list as you type, or tap **▾** to see every country. Leave it blank for the UK. Anything not in the list is saved as typed.
 - **US states, Canadian provinces and Australian states** go in **County / state**, using the short form (IL, ON, NSW). Labels print them the local way, on one line: "Springfield IL 62704". In Europe the postcode goes before the town: "8117 Bridel". The state is always printed for addresses abroad, even if "Print county" is off.
 
 ## Data checks
