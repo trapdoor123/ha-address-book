@@ -36,9 +36,16 @@
     <div><label for="town">Town / city</label><input id="town" name="town" type="text" value="{{ address.get('town', '') if address }}"></div>
     <div><label for="county">County / state <small class="muted">(optional in the UK)</small></label><input id="county" name="county" type="text" value="{{ address.get('county', '') if address }}"></div>
     <div><label for="postcode">Postcode / ZIP</label><input id="postcode" name="postcode" type="text" value="{{ address.get('postcode', '') if address }}" autocapitalize="characters"></div>
-    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text" list="countries" autocomplete="off" value="{{ address.get('country', '') if address }}"></div>
+    <div><label for="country">Country <small class="muted">(blank = UK)</small></label>
+      <div class="combo" data-combo>
+        <input id="country" name="country" type="text" autocomplete="off" value="{{ address.get('country', '') if address }}"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="country-list" data-combo-input>
+        <button type="button" class="combo-toggle" aria-label="Show all countries" tabindex="-1" data-combo-toggle>▾</button>
+        <ul class="combo-list" id="country-list" role="listbox" hidden data-combo-list></ul>
+        <script type="application/json" data-combo-options>{{ COUNTRIES | tojson }}</script>
+      </div>
+    </div>
   </div>
-  <datalist id="countries">{% for c in COUNTRIES %}<option value="{{ c }}">{% endfor %}</datalist>
   {{ caller() if caller }}
 </fieldset>
 {%- endmacro %}

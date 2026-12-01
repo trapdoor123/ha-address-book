@@ -377,7 +377,7 @@ def test_paste_address_and_country_list(client, conn):
     assert r.json() == {"line1": "1600 Main St", "line2": "", "line3": "", "line4": "", "town": "Mountain View",
                         "county": "CA", "postcode": "94043", "country": "United States"}
     page = client.get("/households/new").text
-    assert "Paste a whole address" in page and '<option value="Luxembourg">' in page and 'list="countries"' in page
+    assert "Paste a whole address" in page and 'data-combo-options' in page and '"Luxembourg"' in page and 'list="countries"' not in page
     client.post("/households/new", data={"label_name": "Mr B Yankee", "surname": "Yankee", "line1": "1 Main St",
                                          "town": "Springfield", "county": "IL", "postcode": "62704", "country": "usa"})
     hid = household_id(conn, "Yankee")

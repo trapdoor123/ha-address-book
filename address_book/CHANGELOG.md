@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- **Country picker fixed:** the country list now opens when you tap ▾ or start typing, in every browser and in the Home Assistant app. It uses the app's own list instead of the browser's, which didn't appear for some people. Arrow keys and Enter work too, and tapping a box that already holds a country shows the full list so it's easy to change
+
 ## 0.1.8
 
 - **Marriages, civil partnerships and couples:** record them from a person's page, with a date, name changes (the old name is kept and searchable, shown as "née …"), and where they'll live, including a new household together. Partners show in Who lives here
