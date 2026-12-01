@@ -189,3 +189,5 @@ details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
   .toggle { min-width: 40px; }
 }
 .gone { opacity: .55; }
+.paste-row { display: flex; gap: 8px; align-items: center; }
+.paste-row input { flex: 1; }

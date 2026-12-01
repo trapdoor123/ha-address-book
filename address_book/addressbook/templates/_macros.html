@@ -18,3 +18,27 @@
 {% endfor %}
 </div>
 {%- endmacro %}
+
+{% macro address_fields(address={}, legend='Address', intro='') -%}
+<fieldset data-address>
+  <legend>{{ legend | safe }}</legend>
+  {% if intro %}<p class="muted" style="margin-top:0">{{ intro | safe }}</p>{% endif %}
+  <label for="paste">Paste a whole address <small class="muted">(e.g. copied from Google Maps)</small></label>
+  <div class="paste-row">
+    <input id="paste" type="text" autocomplete="off" placeholder="10 High St, Leeds LS6 3AA, UK" data-paste-address>
+    <button type="button" class="small" data-split-address>Fill in</button>
+  </div>
+  <p class="muted" data-paste-status hidden><small>Filled in below. Check it before saving.</small></p>
+  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
+  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" value="{{ address.get(f, '') if address }}" autocomplete="off">
+  {% endfor %}
+  <div class="grid2">
+    <div><label for="town">Town / city</label><input id="town" name="town" type="text" value="{{ address.get('town', '') if address }}"></div>
+    <div><label for="county">County / state <small class="muted">(optional in the UK)</small></label><input id="county" name="county" type="text" value="{{ address.get('county', '') if address }}"></div>
+    <div><label for="postcode">Postcode / ZIP</label><input id="postcode" name="postcode" type="text" value="{{ address.get('postcode', '') if address }}" autocapitalize="characters"></div>
+    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text" list="countries" autocomplete="off" value="{{ address.get('country', '') if address }}"></div>
+  </div>
+  <datalist id="countries">{% for c in COUNTRIES %}<option value="{{ c }}">{% endfor %}</datalist>
+  {{ caller() if caller }}
+</fieldset>
+{%- endmacro %}

@@ -44,7 +44,7 @@ def test_excel_import(client, conn):
     assert doe["postcode"] == "BN1 1AA" and doe["county"] == "East Sussex" and doe["town"] == "Brighton"
     # US address
     yank = conn.execute("SELECT a.* FROM addresses a JOIN households h ON h.id=a.household_id WHERE h.surname='Yank'").fetchone()
-    assert yank["country"] == "United States of America"
+    assert yank["country"] == "United States"
     # Christmas history: 2021 tracked both, 2016 only sent ("Recvd 2016" is empty)
     seasons = {r["year"]: dict(r) for r in conn.execute("SELECT * FROM mailings")}
     assert seasons[2021]["track_received"] == 1 and seasons[2016]["track_received"] == 0
@@ -286,3 +286,103 @@ def test_start_their_own_household(client, conn):
     client.post(f"/undo/batch/{batch}")
     assert conn.execute("SELECT household_id FROM members WHERE id=?", (kim,)).fetchone()[0] == old
     assert conn.execute("SELECT deleted_at FROM households WHERE id=?", (new["id"],)).fetchone()[0] is not None
+
+
+def _household(client, conn, label, surname, members=(), **extra):
+    data = {"label_name": label, "surname": surname, "line1": extra.pop("line1", "1 Road"),
+            "town": extra.pop("town", "Town"), "postcode": extra.pop("postcode", "AB1 2DE"), **extra}
+    client.post("/households/new", data=data)
+    hid = conn.execute("SELECT id FROM households WHERE label_name=? ORDER BY id DESC", (label,)).fetchone()[0]
+    for m in members:
+        client.post(f"/households/{hid}/members/new", data={"kind": "person", "surname": surname, **m})
+    return hid
+
+
+def test_person_listed_in_two_households(client, conn):
+    parents = _household(client, conn, "Mr & Mrs P Jones", "Jones", [
+        {"first_name": "Pat"}, {"first_name": "Pip"}, {"first_name": "Rory", "bday_day": "5", "bday_month": "6"},
+        {"first_name": "Dot", "bday_day": "1", "bday_month": "1", "bday_year": "2018"}])
+    own = _household(client, conn, "Mr R Jones", "Jones", town="Leeds", postcode="LS6 3AA")
+    rory = conn.execute("SELECT id FROM members WHERE first_name='Rory'").fetchone()[0]
+    page = client.get(f"/households/{parents}").text
+    assert "Rory may also be listed at Mr R Jones (Leeds). Same person?" in page
+    assert "Dot may" not in page  # a child born 2018 won't have a home of their own
+    assert "may also be listed" not in client.get(f"/households/{own}").text  # shown once, not on both
+    assert "Sort out" in client.get("/households?attention=1").text
+    form = client.get(f"/households/{parents}/elsewhere/{own}").text
+    assert "could be Rory (same initial and surname)" in form
+    r = client.post(f"/households/{parents}/elsewhere/{own}", data={f"act_{rory}": "move"})
+    assert "Rory now only listed at Mr R Jones" in r.text
+    m = conn.execute("SELECT household_id, bday_day FROM members WHERE id=?", (rory,)).fetchone()
+    assert m["household_id"] == own and m["bday_day"] == 5
+    assert "may also be listed" not in client.get(f"/households/{parents}").text
+    batch = conn.execute("SELECT id FROM batches WHERE label LIKE 'Sorted out%'").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT household_id FROM members WHERE id=?", (rory,)).fetchone()[0] == parents
+
+
+def test_same_person_twice_is_combined(client, conn):
+    parents = _household(client, conn, "Mr & Mrs C Finch", "Finch", [
+        {"first_name": "Cyril"}, {"first_name": "Cora", "notes": "Eldest"}])
+    own = _household(client, conn, "Miss C Finch", "Finch", [
+        {"first_name": "Cora", "bday_day": "9", "bday_month": "9", "bday_year": "1990"}], postcode="CD3 4EF")
+    at_home = conn.execute("SELECT id FROM members WHERE first_name='Cora' AND household_id=?", (parents,)).fetchone()[0]
+    at_own = conn.execute("SELECT id FROM members WHERE first_name='Cora' AND household_id=?", (own,)).fetchone()[0]
+    # Cora's own home names her clearly; her parents' "C" is shared with Cyril. So the
+    # warning sits with her parents, and Cyril isn't mistaken for "Miss C Finch".
+    parents_page = client.get(f"/households/{parents}").text
+    assert "Cora may also be listed at Miss C Finch" in parents_page and "Cyril may" not in parents_page
+    assert "may also be listed" not in client.get(f"/households/{own}").text
+    client.post(f"/households/{parents}/elsewhere/{own}", data={f"act_{at_home}": "keep_there"})
+    kept = conn.execute("SELECT * FROM members WHERE id=?", (at_own,)).fetchone()
+    assert kept["bday_year"] == 1990 and "Eldest" in kept["notes"]
+    assert conn.execute("SELECT deleted_at FROM members WHERE id=?", (at_home,)).fetchone()[0] is not None
+
+
+def test_different_people_and_birthday_choice(client, conn):
+    a = _household(client, conn, "Mr & Mrs O Marsh", "Marsh", [
+        {"first_name": "Olly"}, {"first_name": "Jo", "bday_day": "2", "bday_month": "2"}])
+    b = _household(client, conn, "Jo Marsh", "Marsh", [{"first_name": "Jo", "bday_day": "3", "bday_month": "3"}],
+                   postcode="CD3 4EF")
+    jo_a = conn.execute("SELECT id FROM members WHERE first_name='Jo' AND household_id=?", (a,)).fetchone()[0]
+    assert "The birthdays don't match" in client.get(f"/households/{a}/elsewhere/{b}").text
+    client.post(f"/households/{a}/elsewhere/{b}", data={f"act_{jo_a}": "stay"})
+    page = client.get(f"/households/{a}").text
+    assert "<b>Needs attention</b>" not in page and "Warnings marked as fine" in page
+    # Changing someone's name brings the question back
+    client.post(f"/households/{a}/elsewhere/{b}", data={})  # nothing to do: no error
+    jo_b = conn.execute("SELECT id FROM members WHERE first_name='Jo' AND household_id=?", (b,)).fetchone()[0]
+    from addressbook import audit, repo
+    from addressbook.db import transaction
+    with transaction(conn):
+        batch = audit.start_batch(conn, audit.User("x", "x", "x"), "test")
+        repo.merge_members(conn, batch, jo_b, jo_a, "drop")
+    assert conn.execute("SELECT bday_day FROM members WHERE id=?", (jo_b,)).fetchone()[0] == 2
+
+
+def test_same_envelope_name_and_split_form_warning(client, conn):
+    a = _household(client, conn, "Mrs R Heron", "Heron", [{"first_name": "Ruth"}])
+    b = _household(client, conn, "Mrs R Heron", "Heron", postcode="CD3 4EF", town="Leeds")
+    assert "Another household has the same envelope name: Mrs R Heron (Leeds)" in client.get(f"/households/{a}").text
+    parents = _household(client, conn, "Mr & Mrs K Wren", "Wren", [{"first_name": "Kev"}, {"first_name": "Ivo"}])
+    _household(client, conn, "Ivo Wren", "Wren", postcode="EF4 5GH")
+    ivo = conn.execute("SELECT id FROM members WHERE first_name='Ivo' AND household_id=?", (parents,)).fetchone()[0]
+    page = client.get(f"/members/{ivo}/split").text
+    assert "Already in the address book?" in page and "That's them" in page
+    assert client.get(f"/members/{conn.execute('SELECT id FROM members WHERE first_name=?', ('Kev',)).fetchone()[0]}/split").text.count("Already in the address book?") == 0
+
+
+def test_paste_address_and_country_list(client, conn):
+    r = client.post("/address/split", data={"text": "1600 Main St, Mountain View, CA 94043, USA"})
+    assert r.json() == {"line1": "1600 Main St", "line2": "", "line3": "", "line4": "", "town": "Mountain View",
+                        "county": "CA", "postcode": "94043", "country": "United States"}
+    page = client.get("/households/new").text
+    assert "Paste a whole address" in page and '<option value="Luxembourg">' in page and 'list="countries"' in page
+    client.post("/households/new", data={"label_name": "Mr B Yankee", "surname": "Yankee", "line1": "1 Main St",
+                                         "town": "Springfield", "county": "IL", "postcode": "62704", "country": "usa"})
+    hid = household_id(conn, "Yankee")
+    addr = conn.execute("SELECT * FROM addresses WHERE household_id=?", (hid,)).fetchone()
+    assert addr["country"] == "United States"
+    from addressbook import repo
+    # the state is printed even when the county line is turned off for UK labels
+    assert repo.address_lines(dict(addr), include_county=False) == ["1 Main St", "Springfield IL 62704", "UNITED STATES"]

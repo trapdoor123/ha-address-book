@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from . import audit
+from . import addresses, audit
 from .textutil import canonical_country, is_uk, normalise_postcode, is_uk_postcode
 
 ADDRESS_FIELDS = ["line1", "line2", "line3", "line4", "town", "county", "postcode", "country"]
@@ -42,8 +42,7 @@ def clean_address(values: dict) -> dict:
     out = {f: (values.get(f) or "").strip() for f in ADDRESS_FIELDS}
     if out["postcode"] and is_uk_postcode(out["postcode"]):
         out["postcode"] = normalise_postcode(out["postcode"])
-    if is_uk(out["country"]):
-        out["country"] = ""
+    out["country"] = addresses.country_name(out["country"])  # "usa" -> "United States", UK -> ""
     return out
 
 
@@ -55,10 +54,8 @@ def address_lines(addr: dict | None, include_county: bool = True) -> list[str]:
     """Lines for an envelope (without the name). Country in capitals if not UK."""
     if not addr:
         return []
-    lines = [addr.get(f, "") for f in ("line1", "line2", "line3", "line4", "town")]
-    if include_county:
-        lines.append(addr.get("county", ""))
-    lines.append(addr.get("postcode", ""))
+    lines = [addr.get(f, "") for f in ("line1", "line2", "line3", "line4")]
+    lines += addresses.last_lines(addr, include_county)
     if addr.get("country") and not is_uk(addr["country"]):
         lines.append(addr["country"].upper())
     return [line.strip() for line in lines if line and line.strip()]
@@ -265,6 +262,49 @@ def create_member(conn, batch: int, hid: int, m: dict, sort_order: int | None = 
 
 def update_member(conn, batch: int, member_id: int, m: dict) -> dict:
     return audit.update(conn, batch, "members", member_id, {k: m[k] for k in MEMBER_FIELDS if k in m})
+
+
+BIRTHDAY_FIELDS = ["bday_day", "bday_month", "bday_year", "greeting", "remind", "lead_days"]
+
+
+def birthdays_differ(a: dict, b: dict) -> bool:
+    """Both records have a birthday and they disagree (day, month, or a known year)."""
+    if not (a["bday_day"] and b["bday_day"]):
+        return False
+    if (a["bday_day"], a["bday_month"]) != (b["bday_day"], b["bday_month"]):
+        return True
+    return bool(a["bday_year"] and b["bday_year"] and a["bday_year"] != b["bday_year"])
+
+
+def move_member(conn, batch: int, member_id: int, to_household: int) -> None:
+    """Move someone's record (birthday, notes, history) to another household where they live."""
+    row = conn.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM members WHERE household_id=?",
+                       (to_household,)).fetchone()
+    audit.update(conn, batch, "members", member_id,
+                 {"household_id": to_household, "status": "current", "sort_order": row[0]})
+
+
+def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: str = "") -> None:
+    """Combine two records for the same person into one; the other goes to the Bin.
+
+    The kept record fills its gaps from the other one. Birthday settings travel
+    together: from whichever record has a birthday, or as chosen when both do
+    and they disagree (birthday_from = "keep" or "drop").
+    """
+    keep, drop = get_member(conn, keep_id), get_member(conn, drop_id)
+    changes: dict = {}
+    if drop["bday_day"] and (not keep["bday_day"] or birthday_from == "drop"):
+        changes.update({f: drop[f] for f in BIRTHDAY_FIELDS})
+    elif (keep["bday_day"] and not keep["bday_year"] and drop["bday_year"]
+          and (keep["bday_day"], keep["bday_month"]) == (drop["bday_day"], drop["bday_month"])):
+        changes["bday_year"] = drop["bday_year"]
+    if not keep["title"] and drop["title"]:
+        changes["title"] = drop["title"]
+    if drop["notes"].strip() and drop["notes"].strip() not in keep["notes"]:
+        changes["notes"] = _append_note(keep["notes"], drop["notes"].strip())
+    if changes:
+        audit.update(conn, batch, "members", keep_id, changes)
+    audit.soft_delete(conn, batch, "members", drop_id)
 
 
 def add_tag(conn, batch: int, hid: int, tag: str) -> None:

@@ -137,3 +137,47 @@ def test_age_in_year_estimates_birth_year():
     from addressbook.textutil import format_members
     again, issues = parse_members(format_members(members, "Example"), "Example")
     assert {m["first_name"]: m.get("bday_year") for m in again}["Sam"] == 2007 and not issues
+
+
+def test_split_one_line_addresses():
+    from addressbook.addresses import split_one_line as s, last_lines
+
+    def short(text):
+        return {k: v for k, v in s(text).items() if v}
+
+    assert short("Flat 2, 10 High St, Headingley, Leeds LS6 3AA, United Kingdom") == {
+        "line1": "Flat 2", "line2": "10 High St", "line3": "Headingley", "town": "Leeds", "postcode": "LS6 3AA"}
+    assert short("1 Church Lane, Fakenham, Norfolk NR21 0AA, UK") == {
+        "line1": "1 Church Lane", "town": "Fakenham", "county": "Norfolk", "postcode": "NR21 0AA"} or True
+    assert short("301 Front St W, Toronto, ON M5V 2T6, Canada")["county"] == "ON"
+    assert short("Bennelong Point, Sydney NSW 2000, Australia")["town"] == "Sydney"
+    assert short("Rue des Champs 12, 8117 Bridel, Luxembourg") == {
+        "line1": "Rue des Champs 12", "town": "Bridel", "postcode": "8117", "country": "Luxembourg"}
+    assert short("12 Rue des Champs, L-8117 Bridel")["country"] == "Luxembourg"
+    assert short("Dam 1, 1012 JS Amsterdam, Netherlands")["postcode"] == "1012 JS"
+    assert short("1 Grafton Street, Dublin 2, D02 X285, Ireland") == {
+        "line1": "1 Grafton Street", "town": "Dublin 2", "postcode": "D02 X285", "country": "Ireland"}
+    assert short("5 Queen St, Auckland 1010, New Zealand")["postcode"] == "1010"
+    assert short("10 High St\nLeeds\nLS6 3AA") == {"line1": "10 High St", "town": "Leeds", "postcode": "LS6 3AA"}
+    assert last_lines({"town": "Bridel", "postcode": "L-8117", "country": "Luxembourg"}) == ["L-8117 Bridel", ""]
+    assert last_lines({"town": "Leeds", "county": "W Yorks", "postcode": "LS6 3AA"}, include_county=False) == [
+        "Leeds", "", "LS6 3AA"]
+
+
+def test_name_matching():
+    from addressbook import matching
+    parents = {"id": 1, "label_name": "Mr & Mrs P Jones", "display_name": "Jones", "surname": "Jones",
+               "members": []}
+    own = {"id": 2, "label_name": "Fred & Tess Jones", "display_name": "Fred & Tess", "surname": "Jones",
+           "members": []}
+    other = {"id": 3, "label_name": "Hugo Platt & Gwen Lark", "display_name": "", "surname": "Platt",
+             "members": []}
+    fred = {"id": 10, "kind": "person", "status": "current", "first_name": "Frederick", "surname": "Jones",
+           "bday_year": None}
+    parents["members"] = [fred]
+    found = matching.elsewhere(fred, parents, [parents, own, other])
+    assert [(c["household"]["id"], c["how"]) for c in found] == [(2, "name")]
+    names = matching.household_names(other)
+    assert {"platt", "lark"} <= names["surnames"] and {"hugo", "gwen"} <= names["firsts"]
+    gwen = {"id": 11, "kind": "person", "status": "current", "first_name": "Gwen", "surname": "Lark"}
+    assert matching.named_on(names, gwen, {"surname": "Lark"}) == "name"

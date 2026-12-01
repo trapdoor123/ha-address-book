@@ -4,10 +4,11 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 
-from . import audit, birthdays, christmas, history, quality, repo
+from . import addresses, audit, birthdays, christmas, history, matching, quality, repo
 from .db import get_settings, transaction
-from .textutil import display_name_for, greeting_names, suggest_label_names
+from .textutil import display_name_for, greeting_names, join_names, suggest_label_names
 from .web import current_user, get_db, redirect, render
 
 router = APIRouter()
@@ -37,6 +38,13 @@ def _household_fields(form) -> dict:
 
 def _address_fields(form) -> dict:
     return {f: (form.get(f) or "").strip() for f in repo.ADDRESS_FIELDS}
+
+
+@router.post("/address/split")
+async def address_split(request: Request):
+    """Split a pasted one-line address into form fields (used by the address forms)."""
+    form = await request.form()
+    return JSONResponse(addresses.split_one_line(str(form.get("text") or "")[:500]))
 
 
 def _member_fields(form) -> dict:
@@ -293,7 +301,9 @@ def member_split_form(request: Request, mid: int, conn=Depends(get_db)):
     others = [o for o in h["members"] if o["id"] != mid and o["status"] == "current"]
     suggested = " ".join(p for p in (m["title"], m["first_name"], m["surname"]) if p)
     season = christmas.get_season(conn, season_year(date.today()))
-    return render(request, "split_form.html", h=h, m=m, others=others, suggested=suggested, season=season)
+    existing = matching.elsewhere(m, h, repo.all_households(conn))
+    return render(request, "split_form.html", h=h, m=m, others=others, suggested=suggested, season=season,
+                  existing=existing, where=quality.where)
 
 
 @router.post("/members/{mid}/split")
@@ -328,6 +338,76 @@ async def member_split(request: Request, mid: int, conn=Depends(get_db)):
             added = f" Added to Christmas {season['year']}."
     return redirect(request, f"/households/{hid}?suggest=1",
                     f"New household for {m['first_name']}.{added} You can undo this from History.")
+
+
+def _elsewhere_people(conn, h: dict, oid: int) -> tuple[dict, list[dict]]:
+    """The other household, and the people here who may also be listed there."""
+    hh = repo.all_households(conn)
+    other = next((o for o in hh if o["id"] == oid), None)
+    if other is None:
+        raise HTTPException(404)
+    names = {x["id"]: matching.household_names(x) for x in hh}
+    people = []
+    for m in h["members"]:
+        for c in matching.elsewhere(m, h, hh, names):
+            if c["household"]["id"] == oid:
+                people.append({"member": m, "twin": c["twin"], "how": c["how"],
+                               "bday_conflict": bool(c["twin"]) and repo.birthdays_differ(m, c["twin"])})
+    return other, people
+
+
+@router.get("/households/{hid}/elsewhere/{oid}")
+def elsewhere_form(request: Request, hid: int, oid: int, conn=Depends(get_db)):
+    h = _household_or_404(conn, hid)
+    other, people = _elsewhere_people(conn, h, oid)
+    if not people:
+        return redirect(request, f"/households/{hid}", "Nothing left to sort out there")
+    only = _int_or_none(request.query_params.get("m"))
+    return render(request, "elsewhere.html", h=h, other=other, people=people, only=only, where=quality.where)
+
+
+@router.post("/households/{hid}/elsewhere/{oid}")
+async def elsewhere_save(request: Request, hid: int, oid: int, conn=Depends(get_db)):
+    """Move or combine people listed in two households; anyone left is 'different people'."""
+    h = _household_or_404(conn, hid)
+    other, people = _elsewhere_people(conn, h, oid)
+    form = await request.form()
+    done = []
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request),
+                                  f"Sorted out people listed at both {quality.where(h)} and {quality.where(other)}")
+        for p in people:
+            m, twin = p["member"], p["twin"]
+            act = form.get(f"act_{m['id']}") or "stay"
+            bday = form.get(f"bday_{m['id']}") or ""
+            if act == "move" and twin is None:
+                repo.move_member(conn, batch, m["id"], oid)
+            elif act == "keep_there" and twin:
+                repo.merge_members(conn, batch, twin["id"], m["id"], "drop" if bday == "here" else "keep")
+            elif act == "keep_here" and twin:
+                repo.merge_members(conn, batch, m["id"], twin["id"], "drop" if bday == "there" else "keep")
+            else:
+                continue
+            done.append((m["first_name"], act))
+        # Whoever is left over: the user has said they're different people.
+        h_now = repo.get_household(conn, hid)
+        quality.annotate(conn, [h_now])
+        for f in h_now["attention"]:
+            if f["key"] == f"elsewhere:{oid}":
+                quality.dismiss(conn, batch, h_now, f)
+        audit.discard_if_empty(conn, batch)
+    if not done:
+        return redirect(request, f"/households/{hid}", "OK, they're different people. Marked as fine")
+    moved = [n for n, a in done if a != "keep_here"]
+    kept = [n for n, a in done if a == "keep_here"]
+    msg = []
+    if moved:
+        msg.append(f"{join_names(moved)} now only listed at {other['label_name'] or other['display_name']}.")
+    if kept:
+        msg.append(f"{join_names(kept)} now only listed here.")
+    # Someone left this household, so offer to update its envelope name.
+    return redirect(request, f"/households/{hid}" + ("?suggest=1" if moved else ""),
+                    " ".join(msg) + " You can undo this from History.")
 
 
 @router.post("/members/{mid}/delete")

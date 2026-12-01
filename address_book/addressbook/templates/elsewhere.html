@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Same {{ 'person' if people | length == 1 else 'people' }}? · Address Book{% endblock %}
+{% block content %}
+{% from "_macros.html" import address_block %}
+<p><a href="{{ base }}/households/{{ h.id }}">‹ {{ h.label_name or h.display_name }}</a></p>
+<h1>Same {{ 'person' if people | length == 1 else 'people' }}?</h1>
+<p class="muted">These people are in the family list here, and may also be in the address book under another household. Keeping one record each means birthdays and labels go to the right address.</p>
+
+<div class="grid2">
+  <div class="card"><small class="muted">Here</small>
+    <p class="address"><a href="{{ base }}/households/{{ h.id }}">{{ h.label_name or h.display_name }}</a>
+{{ (h.address | address_lines | join('\n')) or 'No address' }}</p></div>
+  <div class="card"><small class="muted">Also in the address book</small>
+    <p class="address"><a href="{{ base }}/households/{{ other.id }}">{{ other.label_name or other.display_name }}</a>
+{{ (other.address | address_lines | join('\n')) or 'No address' }}</p></div>
+</div>
+
+<form method="post">
+{% for p in people %}
+{% set m, t = p.member, p.twin %}
+{% set pick = (not only) or only == m.id %}
+<fieldset>
+  <legend>{{ m | member_name }}{% if m.status != 'current' %} <small class="muted">({{ STATUSES[m.status] | lower }})</small>{% endif %}</legend>
+  <p class="muted" style="margin-top:0"><small>
+    {% if t %}Also listed there as {{ t | member_name }}.{% elif p.how == 'name' %}The envelope name there, “{{ other.label_name }}”, mentions {{ m.first_name }}.{% else %}The envelope name there, “{{ other.label_name }}”, could be {{ m.first_name }} (same initial and surname).{% endif %}
+    {% if m.bday_day %} Birthday here: {{ m | birthday_text }}.{% endif %}
+    {% if t and t.bday_day %} Birthday there: {{ t | birthday_text }}.{% endif %}
+  </small></p>
+  {% if t %}
+  <label class="check"><input type="radio" name="act_{{ m.id }}" value="keep_there" {{ 'checked' if pick }}> Same person, who lives at {{ other.label_name or other.display_name }}: keep one record, there</label>
+  <label class="check"><input type="radio" name="act_{{ m.id }}" value="keep_here"> Same person, who lives here: keep one record, here</label>
+  <label class="check"><input type="radio" name="act_{{ m.id }}" value="stay" {{ 'checked' if not pick }}> Different people</label>
+  {% if p.bday_conflict %}
+  <label for="bday_{{ m.id }}">The birthdays don't match. Keep:</label>
+  <select id="bday_{{ m.id }}" name="bday_{{ m.id }}">
+    <option value="there">{{ t | birthday_text }} (from {{ other.label_name or other.display_name }})</option>
+    <option value="here">{{ m | birthday_text }} (from here)</option>
+  </select>
+  {% endif %}
+  {% else %}
+  <label class="check"><input type="radio" name="act_{{ m.id }}" value="move" {{ 'checked' if pick }}> Same person: {{ m.first_name }} lives at {{ other.label_name or other.display_name }}, so move their record there</label>
+  <label class="check"><input type="radio" name="act_{{ m.id }}" value="stay" {{ 'checked' if not pick }}> Different people, or {{ m.first_name }} still lives here</label>
+  {% endif %}
+</fieldset>
+{% endfor %}
+<p class="muted"><small>Moving or combining takes the birthday, notes and history across, and can be undone from History. Anyone marked as different people stops being flagged.</small></p>
+<div class="actions"><button class="primary block">Save</button></div>
+</form>
+<p class="muted"><small>If one of these households is really an old address for the same people, open it and delete or archive it instead.</small></p>
+{% endblock %}

@@ -31,7 +31,7 @@
   <ul class="list">
     {% for f in h.attention %}
     <li class="between">
-      <span>{{ f.message }}{% if f.fix %} · <a href="{{ base }}{{ f.fix }}">Fix</a>{% endif %}</span>
+      <span>{{ f.message }}{% if f.fix %} · <a href="{{ base }}{{ f.fix }}">{{ f.fix_label or "Fix" }}</a>{% endif %}</span>
       <form method="post" action="{{ base }}/households/{{ h.id }}/quality/fine" class="inline">
         <input type="hidden" name="key" value="{{ f.key }}"><button class="small">It's fine</button>
       </form>

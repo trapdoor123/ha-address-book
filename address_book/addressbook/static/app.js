@@ -56,3 +56,38 @@
     sync();
   });
 })();
+
+// "Paste a whole address": split it into the fields below.
+(function () {
+  const base = document.body.getAttribute("data-base") || "";
+  async function split(box) {
+    const text = box.value.trim();
+    if (!text) return;
+    const fs = box.closest("[data-address]");
+    try {
+      const body = new URLSearchParams({ text: text });
+      const res = await fetch(base + "/address/split", { method: "POST", body: body });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      Object.keys(data).forEach(function (k) {
+        const input = fs.querySelector("[name=" + k + "]");
+        if (input) input.value = data[k];
+      });
+      const note = fs.querySelector("[data-paste-status]");
+      if (note) note.hidden = false;
+    } catch (err) {
+      /* leave the fields for typing by hand */
+    }
+  }
+  document.querySelectorAll("[data-paste-address]").forEach(function (box) {
+    box.addEventListener("paste", function () { setTimeout(function () { split(box); }, 0); });
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); split(box); }
+    });
+  });
+  document.querySelectorAll("[data-split-address]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      split(btn.closest("[data-address]").querySelector("[data-paste-address]"));
+    });
+  });
+})();

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+- **Someone listed twice:** a new data check spots a person who's in the family list at one home and also has a household elsewhere, whether they're listed there too or just named on the envelope (even by initial). **Sort out** moves their record there, or combines the two records, and can be undone
+- **Start their own household** warns if the person already seems to have a household, and offers to move them into it
+- New check: two households with the same envelope name
+- **Paste a whole address** (e.g. from Google Maps) and it's split into the address fields
+- **Country** suggests names as you type. Typed names are tidied up, e.g. "usa" becomes United States
+- Labels lay out US, Canadian and Australian addresses the local way ("Springfield IL 62704") and always print the state; European addresses put the postcode before the town
+
 ## 0.1.5
 
 - **Start their own household:** move a person (and anyone going with them) out of a household into a new one of their own. Their birthday and history go with them, both households get a note, they can be added to this year's Christmas, and it's one step to undo

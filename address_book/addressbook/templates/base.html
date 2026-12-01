@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}Address Book{% endblock %}</title>
-<link rel="stylesheet" href="{{ base }}/static/app.css?v=1">
+<link rel="stylesheet" href="{{ base }}/static/app.css?v=2">
 </head>
-<body>
+<body data-base="{{ base }}">
 {% set p = request.url.path %}
 <header class="top">
   <a href="{{ base }}/" class="brand">Address Book</a>
@@ -25,6 +25,6 @@
   <a href="{{ base }}/birthdays" class="{{ 'on' if p.startswith('/birthdays') }}"><span>🎂</span>Birthdays</a>
   <a href="{{ base }}/more" class="{{ 'on' if p.startswith(('/more', '/labels', '/import', '/history', '/bin', '/settings')) }}"><span>☰</span>More</a>
 </nav>
-<script src="{{ base }}/static/app.js?v=1"></script>
+<script src="{{ base }}/static/app.js?v=2"></script>
 </body>
 </html>

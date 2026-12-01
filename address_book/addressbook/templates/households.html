@@ -32,7 +32,7 @@
         <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}</small></div>
         <div style="margin-top:4px">{{ household_badges(h) }}{% if h.attention and not params.get('attention') %}<span class="badge amber">⚠ {{ h.attention | length }}</span>{% endif %}</div>
         {% if params.get('attention') %}
-        <ul class="issues">{% for f in h.attention %}<li>{{ f.message }}</li>{% endfor %}</ul>
+        <ul class="issues">{% for f in h.attention %}<li>{{ f.message }}{% if f.fix and f.fix_label != "Fix" %} · <a href="{{ base }}{{ f.fix }}">{{ f.fix_label }}</a>{% endif %}</li>{% endfor %}</ul>
         {% endif %}
       </div>
       <span class="muted">›</span>

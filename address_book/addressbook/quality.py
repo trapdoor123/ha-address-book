@@ -12,8 +12,8 @@ import hashlib
 import json
 import re
 
-from . import audit, repo
-from .textutil import KNOWN_TITLES, _norm, is_uk, is_uk_postcode
+from . import audit, matching, repo
+from .textutil import KNOWN_TITLES, _norm, is_uk, is_uk_postcode, join_names
 
 IMPORT_PREFIX = "import:"
 BRACKET_NOTE = "Shown in brackets in the spreadsheet"
@@ -61,9 +61,23 @@ def build_context(conn, households: list[dict]) -> dict:
     for h in households:
         if h["surname"].strip() and _pc_key(h):
             dup.setdefault((h["surname"].strip().lower(), _pc_key(h)), []).append(h)
+    labels: dict[str, list] = {}
+    for h in households:
+        if matching.same_label_key(h) and not h["archived"]:
+            labels.setdefault(matching.same_label_key(h), []).append(h)
     acks = {(r["household_id"], r["rule_key"]): dict(r) for r in conn.execute(
         "SELECT * FROM quality_acks WHERE deleted_at IS NULL")}
-    return {"dup": dup, "acks": acks}
+    names = {h["id"]: matching.household_names(h) for h in households}
+    return {"dup": dup, "labels": labels, "acks": acks, "households": households, "names": names,
+            "index": matching.build_index(households, names)}
+
+
+def where(h: dict) -> str:
+    """'Mr D Jones (Leeds)' — enough to tell two households apart."""
+    a = _addr(h)
+    place = a.get("town") or a.get("postcode") or a.get("line1") or ""
+    name = h["label_name"] or h["display_name"]
+    return f"{name} ({place})" if place else name
 
 
 # ------------------------------------------------------------------- rules
@@ -71,9 +85,9 @@ def findings(h: dict, ctx: dict) -> list[dict]:
     """Every warning for a household, each marked dismissed or not."""
     out: list[dict] = []
 
-    def add(key, message, fp, fix=None):
+    def add(key, message, fp, fix=None, fix_label="Fix"):
         ack = ctx["acks"].get((h["id"], key))
-        out.append({"key": key, "message": message, "fingerprint": fp, "fix": fix,
+        out.append({"key": key, "message": message, "fingerprint": fp, "fix": fix, "fix_label": fix_label,
                     "dismissed": bool(ack and ack["fingerprint"] == fp),
                     "ack_id": ack["id"] if ack else None})
 
@@ -115,6 +129,27 @@ def findings(h: dict, ctx: dict) -> list[dict]:
             add("duplicate", f"Same surname and postcode as {names}. Is it a duplicate?",
                 fingerprint(h["surname"].lower(), _pc_key(h), sorted(o["id"] for o in others)))
 
+    # Same envelope name as another household (and not already caught above)
+    same = [o for o in ctx["labels"].get(matching.same_label_key(h), [])
+            if o["id"] != h["id"] and not (o["surname"].strip().lower() == h["surname"].strip().lower()
+                                          and _pc_key(o) and _pc_key(o) == _pc_key(h))]
+    if same:
+        add("same_label", "Another household has the same envelope name: "
+            + ", ".join(where(o) for o in same) + ". Is one of them out of date?",
+            fingerprint(matching.same_label_key(h), sorted(o["id"] for o in same)),
+            f"/households/{same[0]['id']}", "Open it")
+
+    # People who may also be listed in another household
+    for g in matching.household_matches(h, ctx["households"], ctx["names"], index=ctx["index"]):
+        o, found = g["household"], g["people"]
+        who = join_names([p["member"]["first_name"] for p in found])
+        add(f"elsewhere:{o['id']}",
+            f"{who} may also be listed at {where(o)}. Same {'person' if len(found) == 1 else 'people'}?",
+            fingerprint(o["label_name"], o["display_name"], o["surname"], sorted(
+                (p["member"]["id"], p["member"]["first_name"], p["member"]["surname"], p["member"]["status"],
+                 p["twin"]["id"] if p["twin"] else None) for p in found)),
+            f"/households/{h['id']}/elsewhere/{o['id']}", "Sort out")
+
     # Envelope name vs the people who live here
     label_words = _words(h["label_name"])
     if current and label_words:
@@ -146,7 +181,7 @@ def findings(h: dict, ctx: dict) -> list[dict]:
     # One-off notes from the import
     for note in import_notes(h):
         out.append({"key": IMPORT_PREFIX + fingerprint(note), "message": f"From the import: {note}",
-                    "fingerprint": "import", "fix": None, "dismissed": False, "ack_id": None})
+                    "fingerprint": "import", "fix": None, "fix_label": "", "dismissed": False, "ack_id": None})
     return out
 
 

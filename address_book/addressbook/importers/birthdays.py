@@ -6,33 +6,14 @@ CSV columns: name, day, month, year, lead_days, greeting, note
 from __future__ import annotations
 
 import csv
-import difflib
 import io
 import re
 
 from .. import audit, repo
+from ..names import NICKNAMES, surnames_match
 from ..textutil import _norm
 
 GREETINGS = {"post", "hand", "message", "gift", "none"}
-
-_NICK_GROUPS = [
-    "david dave", "peter pete", "michael mike mick", "stephen steven steve", "christopher chris",
-    "christine chris", "samantha sam", "samuel sam", "joanne jo joanna", "alison ali", "elizabeth liz beth",
-    "anthony tony", "andrew andy", "robert bob rob bobby", "william bill will", "james jim jimmy jamie",
-    "jennifer jen jenny", "katherine kate katy katie cathy", "catherine kate cathy", "natalie nat",
-    "nathan nat", "nicholas nick", "nicola nicky niki", "thomas tom tommy", "benjamin ben",
-    "daniel dan danny", "matthew matt", "susan sue suzanne", "pamela pam", "terence terry",
-    "leonard len", "richard rich rick dick", "edward ed eddie ted", "margaret maggie peggy",
-    "patricia pat trish", "deborah debbie deb", "rebecca becky becs", "jonathan jon", "philip phil",
-    "phillip phil", "kenneth ken", "gerald gerry jerry", "frederick fred", "alexander alex",
-    "alexandra alex", "victoria vicky", "stephanie steph", "lesley les", "leslie les", "barbara barb",
-]
-NICKNAMES: dict[str, set[str]] = {}
-for _g in _NICK_GROUPS:
-    _names = _g.split()
-    for _n in _names:
-        NICKNAMES.setdefault(_n, set()).update(x for x in _names if x != _n)
-
 
 def _int(v) -> int | None:
     try:
@@ -86,11 +67,7 @@ def _first_score(first: str, member: dict) -> float:
     return 0.0
 
 
-def _surname_match(row_surnames: set[str], known: set[str]) -> bool:
-    if row_surnames & known:
-        return True
-    return any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.85 for a in row_surnames for b in known
-               if len(a) > 3 and len(b) > 3)
+_surname_match = surnames_match
 
 
 def score(name: str, member: dict, household: dict) -> float:

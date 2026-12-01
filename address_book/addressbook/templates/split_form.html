@@ -1,9 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Their own household · Address Book{% endblock %}
 {% block content %}
+{% from "_macros.html" import address_fields %}
 <p><a href="{{ base }}/members/{{ m.id }}/edit">‹ {{ m | member_name }}</a></p>
 <h1>{{ m.first_name }}'s own household</h1>
 <p class="muted">{{ m.first_name }} moves out of <b>{{ h.label_name or h.display_name }}</b> into a new household, taking their birthday and history with them. A note is added to both households so you can see where they went.</p>
+{% if existing %}
+<div class="card suggest">
+  <b>Already in the address book?</b>
+  <p style="margin:6px 0">{{ m.first_name }} might already have a household of their own:</p>
+  <ul class="list">
+    {% for c in existing %}
+    <li class="between">
+      <span>{{ where(c.household) }}<br><small class="muted">{% if c.twin %}{{ c.twin | member_name }} is listed there{% elif c.how == 'name' %}The envelope name mentions {{ m.first_name }}{% else %}Same initial and surname{% endif %}</small></span>
+      <a class="btn small" href="{{ base }}/households/{{ h.id }}/elsewhere/{{ c.household.id }}?m={{ m.id }}">That's them</a>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted" style="margin:6px 0 0"><small>If so, move {{ m.first_name }} there rather than starting another household. Otherwise, carry on below.</small></p>
+</div>
+{% endif %}
 <form method="post">
 <fieldset>
   <legend>Names</legend>
@@ -20,18 +36,7 @@
   {% endif %}
 </fieldset>
 
-<fieldset>
-  <legend>New address <small class="muted">(optional, you can add it later)</small></legend>
-  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
-  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" autocomplete="off">
-  {% endfor %}
-  <div class="grid2">
-    <div><label for="town">Town</label><input id="town" name="town" type="text"></div>
-    <div><label for="county">County</label><input id="county" name="county" type="text"></div>
-    <div><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" autocapitalize="characters"></div>
-    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text"></div>
-  </div>
-</fieldset>
+{{ address_fields({}, 'New address <small class="muted">(optional, you can add it later)</small>') }}
 
 <fieldset>
   <legend>Christmas card</legend>

@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import repo
+from . import addresses, repo
 from .audit import User
 from .birthdays import ordinal
 from .db import connect
@@ -112,5 +112,5 @@ templates.env.filters.update(
 )
 templates.env.globals.update(
     GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES,
-    has_address=repo.has_address,
+    has_address=repo.has_address, COUNTRIES=addresses.COUNTRIES,
 )

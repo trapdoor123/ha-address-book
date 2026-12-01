@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Edit' if h else 'New household' }} · Address Book{% endblock %}
 {% block content %}
+{% from "_macros.html" import address_fields %}
 <p><a href="{{ base }}{{ '/households/' ~ h.id if h else '/households' }}">‹ Back</a></p>
 <h1>{{ 'Edit ' ~ h.display_name if h else 'New household' }}</h1>
 <form method="post">
@@ -14,19 +15,8 @@
   </div>
 </fieldset>
 
-<fieldset>
-  <legend>Address</legend>
-  {% if h %}<p class="muted" style="margin-top:0">Use this to correct mistakes. If they've moved house, use <a href="{{ base }}/households/{{ h.id }}/move">They moved</a> so the old address is kept.</p>{% endif %}
-  {% for f, lbl in [('line1','Line 1'), ('line2','Line 2'), ('line3','Line 3'), ('line4','Line 4')] %}
-  <label for="{{ f }}">{{ lbl }}</label><input id="{{ f }}" name="{{ f }}" type="text" value="{{ address.get(f, '') }}" autocomplete="off">
-  {% endfor %}
-  <div class="grid2">
-    <div><label for="town">Town</label><input id="town" name="town" type="text" value="{{ address.get('town', '') }}"></div>
-    <div><label for="county">County <small class="muted">(optional)</small></label><input id="county" name="county" type="text" value="{{ address.get('county', '') }}"></div>
-    <div><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" value="{{ address.get('postcode', '') }}" autocapitalize="characters"></div>
-    <div><label for="country">Country <small class="muted">(blank = UK)</small></label><input id="country" name="country" type="text" value="{{ address.get('country', '') }}"></div>
-  </div>
-</fieldset>
+{% if h %}{% set intro = 'Use this to correct mistakes. If they\'ve moved house, use <a href="' ~ base ~ '/households/' ~ h.id ~ '/move">They moved</a> so the old address is kept.' %}{% endif %}
+{{ address_fields(address, 'Address', intro if h else '') }}
 
 <fieldset>
   <legend>Christmas card</legend>
