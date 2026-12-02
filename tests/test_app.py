@@ -521,10 +521,28 @@ def test_posting_check_in_background(client, conn, monkeypatch):
 
     def refuse(*a, **k):
         raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution\nmore detail")
-    monkeypatch.setattr(posting.httpx, "get", refuse)
+    monkeypatch.setattr(posting.httpx.Client, "get", refuse)
     r = client.post("/settings/posting-dates/check", data={"check": "1"})
     assert r.status_code == 200
     assert r.json()["status"] == "Couldn't read Royal Mail's page: couldn't reach the site. Previous dates kept."
     assert 'data-async="' in client.get("/settings").text
     r = client.post("/settings/posting-dates/fetch", data={"check": "1"})
     assert "couldn&#39;t reach the site" in r.text or "couldn't reach the site" in r.text
+
+
+def test_royal_mail_second_page_and_browser_headers(client, conn, monkeypatch):
+    import httpx
+    from addressbook import posting
+    from test_units import ROYAL_MAIL_SAMPLE
+    seen = []
+
+    def get(self, url, **k):
+        seen.append((url, self.headers.get("user-agent", "")))
+        if url == posting.ROYAL_MAIL_URLS[0]:
+            return httpx.Response(403, request=httpx.Request("GET", url))
+        return httpx.Response(200, text=ROYAL_MAIL_SAMPLE, request=httpx.Request("GET", url))
+    monkeypatch.setattr(posting.httpx.Client, "get", get)
+    r = client.post("/settings/posting-dates/check", data={"check": "1"})
+    assert r.json()["status"].startswith("Read ") and len(seen) == 2
+    assert all("Chrome/" in ua for _, ua in seen)
+

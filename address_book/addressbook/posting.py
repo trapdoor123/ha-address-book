@@ -15,6 +15,22 @@ from .textutil import canonical_country, country_region, destination_countries, 
 log = logging.getLogger(__name__)
 
 ROYAL_MAIL_URL = "https://www.royalmail.com/christmas/last-posting-dates"
+# Tried in order: Royal Mail's site blocks requests that don't look like a browser.
+ROYAL_MAIL_URLS = [ROYAL_MAIL_URL, "https://www.royalmail.com/last-posting-dates"]
+BROWSER_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/131.0.0.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-GB,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate",
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+}
 BANK_HOLIDAYS_URL = "https://www.gov.uk/bank-holidays.json"
 
 # Published by Royal Mail for Christmas 2026; used until the live page is read.
@@ -91,7 +107,7 @@ def parse_royal_mail(html: str, year: int) -> list[tuple[str, str, str, str]]:
     p = _TableParser()
     p.feed(html)
     text = re.sub(r"\s+", " ", " ".join(p.text))
-    if f"Christmas {year}" not in text:
+    if f"Christmas {year}" not in text and f"posting dates {year}" not in text.lower():
         raise ValueError(f"The page doesn't mention Christmas {year} yet")
     rows: dict[tuple[str, str], tuple] = {}
     for cells in p.rows:
@@ -205,15 +221,32 @@ def _short_error(exc: Exception) -> str:
     return text[:120]
 
 
+def _fetch_royal_mail(year: int) -> list:
+    """Try each Royal Mail page, looking like an ordinary browser; the first that reads wins."""
+    last: Exception | None = None
+    try:
+        import h2  # noqa: F401  (HTTP/2 looks more like a browser, when available)
+        http2 = True
+    except ImportError:
+        http2 = False
+    with httpx.Client(http2=http2, headers=BROWSER_HEADERS, timeout=30, follow_redirects=True) as client:
+        for url in ROYAL_MAIL_URLS:
+            try:
+                r = client.get(url)
+                r.raise_for_status()
+                return parse_royal_mail(r.text, year)
+            except Exception as exc:  # try the next page
+                log.info("Royal Mail page %s: %r", url, exc)
+                last = exc
+    raise last or ValueError("No Royal Mail page could be read")
+
+
 def fetch_posting_dates(conn, year: int | None = None, notify: bool = True) -> str:
     year = year or date.today().year
     settings = get_settings(conn)
     set_setting(conn, "posting_dates_last_check", now_iso())
     try:
-        r = httpx.get(ROYAL_MAIL_URL, timeout=30, follow_redirects=True,
-                      headers={"User-Agent": "Mozilla/5.0 (Home Assistant Address Book add-on)"})
-        r.raise_for_status()
-        rows = parse_royal_mail(r.text, year)
+        rows = _fetch_royal_mail(year)
     except Exception as exc:
         log.warning("Royal Mail posting dates check failed: %r", exc)
         status = f"Couldn't read Royal Mail's page: {_short_error(exc)}. Previous dates kept."

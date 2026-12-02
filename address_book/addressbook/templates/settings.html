@@ -30,7 +30,7 @@
       {% for d in dates %}
       <tr><td>{{ 'UK ' ~ d.key ~ ' Class' if d.key in ('1st', '2nd') else d.label }}<br><small class="muted">{{ 'UK' if d.kind == 'inland' else 'International' }}</small></td>
         <td><input type="date" name="date_{{ d.id }}" value="{{ d.date }}"></td>
-        <td><small class="muted">{{ {'royalmail': 'Royal Mail', 'bundled': 'Built in', 'manual': 'You'}[d.source] }}</small></td></tr>
+        <td style="white-space:nowrap"><small class="muted">{{ {'royalmail': 'Royal Mail', 'bundled': 'Built in', 'manual': 'You'}[d.source] }}</small></td></tr>
       {% else %}
       <tr><td colspan="3" class="muted">No dates for {{ year }} yet.</td></tr>
       {% endfor %}
