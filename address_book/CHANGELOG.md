@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15
+
+- **Royal Mail check:** the add-on now asks for the page the way a normal browser does (browser headers, HTTP/2), and tries Royal Mail's second "last posting dates" page if the first one refuses. Royal Mail may still block it; the built-in dates are used if so
+- Settings: the "Built in" label on posting dates no longer gets cut off
+
 ## 0.1.14
 
 - Who lives here: "Married to …", "Civil partner of …" and "Partner of …" now start with a capital letter
