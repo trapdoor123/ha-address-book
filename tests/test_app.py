@@ -434,7 +434,7 @@ def test_marriage_name_change_and_moving_in(client, conn):
     assert (old["title"], old["surname"], old["reason"], old["until_year"]) == ("Miss", "Lark", "married", 2019)
     # Shown on the household and the person, found by her old surname
     hh = client.get(f"/households/{groom_home}").text
-    assert "(née Lark)" in hh and "married to Hugo" in hh and "married to Tess" in hh
+    assert "(née Lark)" in hh and "Married to Hugo" in hh and "Married to Tess" in hh
     assert "Previous names" in client.get(f"/members/{tess}/edit").text
     assert "Mr H Platt" in client.get("/households?q=lark").text
     assert "moved in with Hugo" in conn.execute("SELECT notes FROM households WHERE id=?", (bride_home,)).fetchone()[0]

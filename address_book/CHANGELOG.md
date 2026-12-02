@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- Who lives here: "Married to …", "Civil partner of …" and "Partner of …" now start with a capital letter
+
 ## 0.1.13
 
 - **Check Royal Mail now** runs in the background and shows the result on the Settings page ("Checking Royal Mail… this can take up to a minute"), then refreshes the dates. This is meant to fix the "400 Bad Request" seen in the Home Assistant app
