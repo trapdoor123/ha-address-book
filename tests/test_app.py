@@ -513,3 +513,18 @@ def test_envelope_suggestions_and_titles(client, conn):
     split = client.get(f"/members/{gwen}/split").text
     assert 'value="Mrs G Lark"' in split and 'data-value="Gwen Lark"' in split
 
+
+
+def test_posting_check_in_background(client, conn, monkeypatch):
+    import httpx
+    from addressbook import posting
+
+    def refuse(*a, **k):
+        raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution\nmore detail")
+    monkeypatch.setattr(posting.httpx, "get", refuse)
+    r = client.post("/settings/posting-dates/check", data={"check": "1"})
+    assert r.status_code == 200
+    assert r.json()["status"] == "Couldn't read Royal Mail's page: couldn't reach the site. Previous dates kept."
+    assert 'data-async="' in client.get("/settings").text
+    r = client.post("/settings/posting-dates/fetch", data={"check": "1"})
+    assert "couldn&#39;t reach the site" in r.text or "couldn't reach the site" in r.text

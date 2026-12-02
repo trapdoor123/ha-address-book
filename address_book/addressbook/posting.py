@@ -193,6 +193,18 @@ def deadline_for(dates: list[dict], country: str, uk_class: str = "2nd") -> dict
 
 
 # --------------------------------------------------------- fetching
+def _short_error(exc: Exception) -> str:
+    """One short line for the status message (details go to the add-on log)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"the site answered {exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "the site didn't answer in time"
+    if isinstance(exc, httpx.HTTPError):
+        return "couldn't reach the site"
+    text = (str(exc).splitlines() or [""])[0].strip() or exc.__class__.__name__
+    return text[:120]
+
+
 def fetch_posting_dates(conn, year: int | None = None, notify: bool = True) -> str:
     year = year or date.today().year
     settings = get_settings(conn)
@@ -203,7 +215,8 @@ def fetch_posting_dates(conn, year: int | None = None, notify: bool = True) -> s
         r.raise_for_status()
         rows = parse_royal_mail(r.text, year)
     except Exception as exc:
-        status = f"Couldn't read Royal Mail's page ({exc}). Previous dates kept."
+        log.warning("Royal Mail posting dates check failed: %r", exc)
+        status = f"Couldn't read Royal Mail's page: {_short_error(exc)}. Previous dates kept."
         set_setting(conn, "posting_dates_status", status)
         had_live = conn.execute("SELECT 1 FROM posting_dates WHERE year=? AND source='royalmail'",
                                 (year,)).fetchone()

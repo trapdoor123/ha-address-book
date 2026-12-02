@@ -38,7 +38,12 @@
     </table></div>
     <div class="actions"><button class="primary">Save dates</button></div>
   </form>
-  <form method="post" action="{{ base }}/settings/posting-dates/fetch"><button class="small">Check Royal Mail now</button></form>
+  <form method="post" action="{{ base }}/settings/posting-dates/fetch" data-async="{{ base }}/settings/posting-dates/check"
+        data-async-wait="Checking Royal Mail… this can take up to a minute.">
+    <input type="hidden" name="check" value="1">
+    <button class="small">Check Royal Mail now</button>
+    <p class="muted" data-async-status hidden style="margin:6px 0 0"></p>
+  </form>
 </div>
 
 <form method="post" action="{{ base }}/settings" class="card">

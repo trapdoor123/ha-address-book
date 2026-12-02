@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- **Check Royal Mail now** runs in the background and shows the result on the Settings page ("Checking Royal Mail… this can take up to a minute"), then refreshes the dates. This is meant to fix the "400 Bad Request" seen in the Home Assistant app
+- Problems reaching Royal Mail are reported in one short line, e.g. "the site answered 403". The full detail goes to the add-on log
+- Every button that saves something now sends at least one form field. Some browsers and web views mishandle completely empty forms
+
 ## 0.1.12
 
 - **Envelope name suggestions** now always lead with a formal version ("Mr T Jones", "Mr & Mrs T Jones", "Mr J Brown & Ms A Green"), followed by a few others to pick from: first names, "The Jones Family", and "& family" versions when there are children
