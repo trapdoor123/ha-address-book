@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.21
+
+- **Home page "Coming up"** now matches the Birthdays page: the same **Mark sent** button and green / amber / red rows, so cards can be ticked off from Home
+- The Christmas deadline banner keeps "1 to go" on one line, and "1 card sent" is no longer "1 cards"
+
 ## 0.1.20
 
 - Labels that started with a small letter now start with a capital: on the Christmas page (Options, Every year, Written, Posted / Given, Got one, and the Cards / Written / Sent / Received counts), "Turns 30" on Birthdays, Clear on the search, and the import preview counts
