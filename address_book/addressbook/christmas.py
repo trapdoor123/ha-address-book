@@ -112,9 +112,13 @@ def deadline_banner(recips: list[dict], today: date) -> list[dict]:
         g["total"] += 1
         if not r["sent"]:
             g["unsent"] += 1
-    out = sorted(groups.values(), key=lambda g: g["date"])
-    for g in out:
-        g["days"] = (date.fromisoformat(g["date"]) - today).days
+    out = []
+    for g in sorted(groups.values(), key=lambda g: g["date"]):
+        try:
+            g["days"] = (date.fromisoformat(g["date"]) - today).days
+        except ValueError:
+            continue
+        out.append(g)
     return out
 
 

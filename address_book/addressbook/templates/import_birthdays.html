@@ -4,15 +4,15 @@
 <p><a href="{{ base }}/import">‹ Import</a></p>
 <h1>Match {{ rows | length }} birthdays</h1>
 <p class="muted">{{ confident }} matched confidently. {{ rows | length - confident - unmatched }} are best guesses (highlighted). {{ unmatched }} need you to choose. Pick “New person” to add someone to a household, or “New household” if they don't have one yet. A new household starts with just their name, and Needs attention reminds you to add the address.</p>
-<form method="post" action="{{ base }}/import/birthdays/{{ s.id }}/commit">
+<form method="post" action="{{ base }}/import/birthdays/{{ s.id }}/commit" data-confirm="Save these birthdays? You can undo this from History.">
 {% for r in rows %}
 <div class="card {{ '' if r.confident else 'suggest' }}">
   <div class="between">
     <b>{{ r.name }}</b>
-    <small>{% if r.day %}{{ r.day }} {{ MONTH_NAMES[r.month] }}{% if r.year %} {{ r.year }}{% endif %}{% else %}no date{% endif %} · {{ GREETINGS.get(r.greeting, '—') }}</small>
+    <small>{% if r.day and r.month %}{{ r.day }} {{ MONTH_NAMES[r.month] }}{% if r.year %} {{ r.year }}{% endif %}{% else %}no date{% endif %} · {{ GREETINGS.get(r.greeting, '—') }}</small>
   </div>
   {% if r.note %}<p class="muted" style="margin:4px 0">{{ r.note }}</p>{% endif %}
-  {% if not r.day %}
+  {% if not (r.day and r.month) %}
     <p class="badge amber">No date, so this one will be skipped</p>
     <input type="hidden" name="choice_{{ r.line }}" value="skip">
   {% else %}
@@ -31,6 +31,6 @@
   {% endif %}
 </div>
 {% endfor %}
-<button class="primary block" data-confirm="Save these birthdays? You can undo this from History.">Save birthdays</button>
+<button class="primary block">Save birthdays</button>
 </form>
 {% endblock %}

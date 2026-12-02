@@ -15,7 +15,7 @@
   <a href="?show=all" class="{{ 'on' if show == 'all' }}">All {{ total }}</a>
   <a href="?show=issues" class="{{ 'on' if show == 'issues' }}">To check {{ flagged }}</a>
 </div>
-<form method="post" action="{{ base }}/import/excel/{{ s.id }}/commit">
+<form method="post" action="{{ base }}/import/excel/{{ s.id }}/commit" data-confirm="Import now? You can undo the whole import from History.">
 <div class="card table-wrap" style="padding:4px 8px">
 <table>
   <tr><th>✓</th><th>Envelope name &amp; family</th><th>Address</th><th>Christmas</th></tr>
@@ -36,6 +36,6 @@
   {% endfor %}
 </table>
 </div>
-<button class="primary block" data-confirm="Import now? You can undo the whole import from History.">Import {{ total - dupes }} households</button>
+<button class="primary block">Import {{ total - dupes }} households</button>
 </form>
 {% endblock %}

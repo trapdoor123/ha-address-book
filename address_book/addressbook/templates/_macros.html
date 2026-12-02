@@ -19,10 +19,10 @@
 </div>
 {%- endmacro %}
 
-{% macro address_fields(address={}, legend='Address', intro='') -%}
+{% macro address_fields(address={}, legend='Address', legend_note='', move_url='') -%}
 <fieldset data-address>
-  <legend>{{ legend | safe }}</legend>
-  {% if intro %}<p class="muted" style="margin-top:0">{{ intro | safe }}</p>{% endif %}
+  <legend>{{ legend }}{% if legend_note %} <small class="muted">{{ legend_note }}</small>{% endif %}</legend>
+  {% if move_url %}<p class="muted" style="margin-top:0">Use this to correct mistakes. If they've moved house, use <a href="{{ move_url }}">They moved</a> so the old address is kept.</p>{% endif %}
   <label for="paste">Paste a whole address <small class="muted">(e.g. copied from Google Maps)</small></label>
   <div class="paste-row">
     <input id="paste" type="text" autocomplete="off" placeholder="10 High St, Leeds LS6 3AA, UK" data-paste-address>

@@ -107,17 +107,20 @@ def read_file(filename: str, data: bytes) -> dict[str, list[list]]:
         text = data.decode("utf-8-sig", errors="replace")
         return {"CSV": [list(r) for r in csv.reader(io.StringIO(text))]}
     wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=True)
-    sheets = {}
-    for ws in wb.worksheets:
-        rows = []
-        for r in ws.iter_rows(values_only=True):
-            rows.append(list(r))
-            if len(rows) > 5000:
-                break
-        while rows and not any(v not in (None, "") for v in rows[-1]):
-            rows.pop()
-        sheets[ws.title] = rows
-    return sheets
+    try:
+        sheets = {}
+        for ws in wb.worksheets:
+            rows = []
+            for r in ws.iter_rows(values_only=True):
+                rows.append(list(r))
+                if len(rows) > 5000:
+                    break
+            while rows and not any(v not in (None, "") for v in rows[-1]):
+                rows.pop()
+            sheets[ws.title] = rows
+        return sheets
+    finally:
+        wb.close()
 
 
 def default_mapping(headers: list) -> list[str]:
@@ -354,4 +357,5 @@ def commit(conn, user: audit.User, parsed: dict, filename: str, edits: dict[int,
                 "mailing_id": season_ids[year], "household_id": hid, "sending": int(sent),
                 "method": r["xmas_method"] or "post", "written": int(sent), "sent": int(sent),
                 "received": int(bool(h.get("received")))})
+    audit.discard_if_empty(conn, batch)
     return batch, len(rows), flagged

@@ -129,14 +129,13 @@ def parse_royal_mail(html: str, year: int) -> list[tuple[str, str, str, str]]:
         first, second = cells
         d_first, d_second = _parse_date(first, year), _parse_date(second, year)
         if d_first and not d_second:
-            services = second
+            services = clean_label(second)
             if re.search(r"\b2nd Class\b", services, re.I):
                 rows[("inland", "2nd")] = ("inland", "2nd", services, d_first)
             if re.search(r"\b1st Class\b", services, re.I):
                 rows[("inland", "1st")] = ("inland", "1st", services, d_first)
             if not re.search(r"\b(1st|2nd) Class\b", services, re.I) and not _is_parcelforce(services):
-                label = clean_label(services)
-                rows[("inland", label[:80])] = ("inland", label[:80], label, d_first)
+                rows[("inland", services[:80])] = ("inland", services[:80], services, d_first)
         elif d_second and not d_first:
             if re.search(r"destination|bfpo|last posting", first, re.I):
                 continue
