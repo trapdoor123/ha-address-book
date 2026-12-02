@@ -22,6 +22,9 @@ def ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
+SOON_DAYS = 5
+
+
 def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
     hh = {h["id"]: h for h in repo.all_households(conn)}
     out = []
@@ -49,6 +52,12 @@ def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
     for i in out:
         i["card"] = i["member"]["greeting"] in ("post", "hand", "gift")
         i["sent"] = (i["member"]["id"], i["date"].year) in sent
+        # Red once the card should already have gone; amber when it's due within SOON_DAYS.
+        deadline = i["post_by"] or i["date"]
+        i["urgency"] = ""
+        if i["card"] and not i["sent"]:
+            left = (deadline - today).days
+            i["urgency"] = "overdue" if left < 0 else "soon" if left <= SOON_DAYS else ""
     out.sort(key=lambda i: (i["days"], i["member"]["first_name"]))
     return out
 

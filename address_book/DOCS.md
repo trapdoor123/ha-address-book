@@ -92,7 +92,7 @@ A few notes from the import can't be checked again later, because they're about 
 
 ## Birthdays
 
-The Birthdays page lists everyone with a birthday coming up, with "Post by" dates for cards that go by post. When you've sent or given a card, tap **📮 sent** (or **🤝 given**, or **🎁 sent** for a gift). They stay on the list until the day, as a reminder to send a message, but the deadline and Label button disappear. Each year starts fresh.
+The Birthdays page lists everyone with a birthday coming up, with "Post by" dates for cards that go by post. When you've sent or given a card, tap **✓ Sent** (or **✓ Given** for cards by hand). The row turns green and stays on the list until the day, as a reminder to send a message, but the deadline and Label button disappear. Rows are amber when a card is due within 5 days and red when it's late. Each year starts fresh.
 
 ## Christmas
 
