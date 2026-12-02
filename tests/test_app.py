@@ -560,7 +560,8 @@ def test_birthday_card_sent(client, conn):
     r = client.post(f"/birthdays/{bram}/{soon.year}/sent", headers={"Accept": "application/json"}, data={"_": "1"})
     assert r.json() == {"value": 1}
     page = client.get("/birthdays?days=30").text
-    assert 'class="toggle on"' in page and "Bram" in page  # still listed, as a reminder
+    assert 'class="toggle sent-toggle on"' in page and 'row bday sent' in page and "Bram" in page  # still listed
+    assert 'label-btn' not in page
     assert "card sent" in client.get("/").text
     assert "birthday card sent" in client.get("/history").text
     r = client.post(f"/birthdays/{bram}/{soon.year}/sent", headers={"Accept": "application/json"}, data={"_": "1"})
