@@ -104,6 +104,7 @@ def bin_empty(request: Request, conn=Depends(get_db)):
                      " (SELECT id FROM members WHERE deleted_at IS NOT NULL)")
         gone = "(SELECT id FROM members WHERE deleted_at IS NOT NULL)"
         conn.execute(f"DELETE FROM name_history WHERE deleted_at IS NOT NULL OR member_id IN {gone}")
+        conn.execute(f"DELETE FROM birthday_cards WHERE deleted_at IS NOT NULL OR member_id IN {gone}")
         conn.execute(f"DELETE FROM partnerships WHERE deleted_at IS NOT NULL OR member_a IN {gone} OR member_b IN {gone}")
         conn.execute("DELETE FROM members WHERE deleted_at IS NOT NULL")
         conn.execute("DELETE FROM addresses WHERE deleted_at IS NOT NULL")

@@ -44,9 +44,9 @@
     <li class="row">
       <div class="grow">
         <b>{{ b.member | member_name }}</b>{% if b.turning %} <span class="badge">{{ b.turning }}</span>{% endif %}<br>
-        <small>{{ b.date | nice_date }} · {{ b.days | days_text }}{% if b.post_by %} · post by {{ b.post_by | nice_date }}{% endif %}</small>
+        <small>{{ b.date | nice_date }} · {{ b.days | days_text }}{% if b.sent %} · ✓ card sent{% elif b.post_by %} · post by {{ b.post_by | nice_date }}{% endif %}</small>
       </div>
-      {% if b.can_label %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ b.member.id }}">Label</a>{% endif %}
+      {% if b.can_label and not b.sent %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ b.member.id }}">Label</a>{% endif %}
     </li>
     {% endfor %}
   </ul>

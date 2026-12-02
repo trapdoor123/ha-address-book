@@ -8,7 +8,8 @@
     const btn = form.querySelector("button");
     btn.disabled = true;
     try {
-      const res = await fetch(form.action, { method: "POST", headers: { Accept: "application/json" } });
+      const res = await fetch(form.action, { method: "POST", headers: { Accept: "application/json" },
+                                             body: new URLSearchParams(new FormData(form)) });
       if (!res.ok) throw new Error(res.status);
       const data = await res.json();
       btn.classList.toggle("on", !!data.value);

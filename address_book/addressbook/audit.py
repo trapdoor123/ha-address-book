@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from .db import now_iso
 
 AUDITED = {"households", "addresses", "members", "mailings", "mailing_recipients", "quality_acks",
-           "partnerships", "name_history"}
+           "partnerships", "name_history", "birthday_cards"}
 
 
 @dataclass
@@ -65,7 +65,7 @@ def _household_of(table: str, row: dict | None, conn: sqlite3.Connection | None 
         return None
     if table == "households":
         return row["id"]
-    member = row.get("member_id") if table == "name_history" else row.get("member_a") if table == "partnerships" else None
+    member = row.get("member_id") if table in ("name_history", "birthday_cards") else row.get("member_a") if table == "partnerships" else None
     if member and conn is not None:
         found = conn.execute("SELECT household_id FROM members WHERE id=?", (member,)).fetchone()
         return found[0] if found else None
