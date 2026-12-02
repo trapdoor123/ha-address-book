@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- **Birthday cards: sent / given.** On the Birthdays page, each card birthday (card by post, card by hand, or gift) has a 📮 sent, 🤝 given or 🎁 sent button. Tap it once the card has gone. The person stays on the list as a reminder to send a message on the day; the "Post by" deadline and Label button go away. The Home page shows "✓ card sent". It's tracked per year, recorded in History, and can be undone
+
 ## 0.1.16
 
 - **Posting dates table** fits on a phone without scrolling sideways. Where each date came from ("from Royal Mail", "built in", "set by you") now shows under its name

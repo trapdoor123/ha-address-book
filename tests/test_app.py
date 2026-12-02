@@ -546,3 +546,22 @@ def test_royal_mail_second_page_and_browser_headers(client, conn, monkeypatch):
     assert r.json()["status"].startswith("Read ") and len(seen) == 2
     assert all("Chrome/" in ua for _, ua in seen)
 
+
+
+def test_birthday_card_sent(client, conn):
+    from datetime import date, timedelta
+    soon = date.today() + timedelta(days=6)
+    hid = _household(client, conn, "Mr B Finch", "Finch", [
+        {"first_name": "Bram", "bday_day": str(soon.day), "bday_month": str(soon.month), "greeting": "post"}],
+        line1="9 New Street", town="Leeds", postcode="LS6 3AA")
+    bram = _member_id(conn, "Bram")
+    page = client.get("/birthdays?days=30").text
+    assert f"/birthdays/{bram}/{soon.year}/sent" in page and "Post by" in page
+    r = client.post(f"/birthdays/{bram}/{soon.year}/sent", headers={"Accept": "application/json"}, data={"_": "1"})
+    assert r.json() == {"value": 1}
+    page = client.get("/birthdays?days=30").text
+    assert 'class="toggle on"' in page and "Bram" in page  # still listed, as a reminder
+    assert "card sent" in client.get("/").text
+    assert "birthday card sent" in client.get("/history").text
+    r = client.post(f"/birthdays/{bram}/{soon.year}/sent", headers={"Accept": "application/json"}, data={"_": "1"})
+    assert r.json() == {"value": 0}

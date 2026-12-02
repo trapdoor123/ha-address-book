@@ -29,10 +29,13 @@
       <div class="grow">
         <a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m | member_name }}</b></a>{% if b.turning %} <span class="badge {{ 'red' if b.turning % 10 == 0 or b.turning == 18 or b.turning == 21 }}">turns {{ b.turning }}</span>{% endif %}<br>
         <small>{{ b.date | nice_date('%a %-d %b') }} · {{ b.days | days_text }} · {{ GREETINGS.get(m.greeting, '') }}</small>
-        {% if b.post_by %}<br><small class="badge {{ 'red' if (b.post_by - today).days <= 2 else 'amber' }}">Post by {{ b.post_by | nice_date }}</small>{% endif %}
+        {% if b.post_by %}<br><small class="badge post-by {{ 'red' if (b.post_by - today).days <= 2 else 'amber' }}">Post by {{ b.post_by | nice_date }}</small>{% endif %}
         <div><small class="muted"><a href="{{ base }}/households/{{ b.household.id }}">{{ b.household.display_name }}</a></small></div>
       </div>
-      {% if b.can_label %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ m.id }}&title={{ ('Birthday: ' ~ m.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
+      <div class="toggles">
+        {% if b.can_label and not b.sent %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ m.id }}&title={{ ('Birthday: ' ~ m.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
+        {% if b.card %}<form method="post" action="{{ base }}/birthdays/{{ m.id }}/{{ b.date.year }}/sent?next={{ ('/birthdays?days=' ~ days) | urlencode }}" data-toggle><button class="toggle {{ 'on' if b.sent }}" title="Card sent"><b>{{ '🎁' if m.greeting == 'gift' else ('📮' if m.greeting == 'post' else '🤝') }}</b>{{ 'sent' if m.greeting != 'hand' else 'given' }}</button></form>{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>

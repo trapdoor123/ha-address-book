@@ -61,6 +61,9 @@ class Describer:
         if rev["entity"] == "partnerships":
             a, b = self._get("members", row.get("member_a")), self._get("members", row.get("member_b"))
             return f"{a['first_name'] if a else '?'} & {b['first_name'] if b else '?'}"
+        if rev["entity"] == "birthday_cards":
+            m = self._get("members", row.get("member_id"))
+            return repo.member_name(m) if m else "someone"
         if rev["entity"] == "name_history":
             m = self._get("members", row.get("member_id"))
             return repo.member_name(m) if m else "someone"
@@ -90,6 +93,9 @@ class Describer:
                 return f"{subject}: {END_WORD.get(after['end_reason'], after['end_reason'])}"
             if action == "delete":
                 return f"Removed the record of {subject} as a couple"
+        if entity == "birthday_cards":
+            year = after.get("year") or (before or {}).get("year") or ""
+            return f"{subject}: birthday card {'sent' if action == 'create' else 'not sent after all'} ({year})"
         if entity == "name_history" and action == "create":
             old_name = " ".join(x for x in (after.get("title"), after.get("first_name"), after.get("surname")) if x)
             return f"{subject}: previous name kept ({old_name})"

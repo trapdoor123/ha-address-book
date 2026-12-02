@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from . import posting, repo
+from . import audit, posting, repo
 
 
 def next_occurrence(day: int, month: int, today: date) -> date:
@@ -45,8 +45,29 @@ def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
         if m["greeting"] == "post" and repo.has_address(addr):
             item["post_by"] = posting.post_by(nxt, addr.get("country", ""), settings)
         out.append(item)
+    sent = card_sent_set(conn)
+    for i in out:
+        i["card"] = i["member"]["greeting"] in ("post", "hand", "gift")
+        i["sent"] = (i["member"]["id"], i["date"].year) in sent
     out.sort(key=lambda i: (i["days"], i["member"]["first_name"]))
     return out
+
+
+def card_sent_set(conn) -> set[tuple[int, int]]:
+    """(member id, year) for every birthday card marked as sent."""
+    return {(r["member_id"], r["year"]) for r in conn.execute(
+        "SELECT member_id, year FROM birthday_cards WHERE deleted_at IS NULL")}
+
+
+def toggle_card_sent(conn, batch: int, member_id: int, year: int) -> bool:
+    """Mark this year's birthday card as sent, or not. Returns the new state."""
+    row = conn.execute("SELECT id FROM birthday_cards WHERE member_id=? AND year=? AND deleted_at IS NULL",
+                       (member_id, year)).fetchone()
+    if row:
+        audit.soft_delete(conn, batch, "birthday_cards", row["id"])
+        return False
+    audit.insert(conn, batch, "birthday_cards", {"member_id": member_id, "year": year})
+    return True
 
 
 def by_month(conn) -> list[tuple[int, list[dict]]]:

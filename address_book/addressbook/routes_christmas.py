@@ -85,6 +85,21 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
     return redirect(request, f"/christmas/{r['year']}" + _keep(request))
 
 
+@router.post("/birthdays/{mid}/{year}/sent")
+async def birthday_card_sent(request: Request, mid: int, year: int, conn=Depends(get_db)):
+    """Tick (or untick) a birthday card as sent for that year's birthday."""
+    m = repo.get_member(conn, mid)
+    if m is None or m["deleted_at"]:
+        raise HTTPException(404)
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request), f"Birthday card for {m['first_name']} ({year})")
+        new = birthdays.toggle_card_sent(conn, batch, mid, year)
+    if "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"value": int(new)})
+    back = request.query_params.get("next") or "/birthdays"
+    return redirect(request, back if back.startswith("/") else "/birthdays")
+
+
 def _keep(request: Request) -> str:
     show = request.query_params.get("show")
     return f"?show={show}" if show else ""

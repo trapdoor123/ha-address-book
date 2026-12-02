@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS households (
@@ -62,6 +62,15 @@ CREATE TABLE IF NOT EXISTS name_history (
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_name_history_member ON name_history(member_id);
+
+CREATE TABLE IF NOT EXISTS birthday_cards (
+    id INTEGER PRIMARY KEY,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    year INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_birthday_cards ON birthday_cards(member_id, year);
 
 CREATE TABLE IF NOT EXISTS quality_acks (
     id INTEGER PRIMARY KEY,
