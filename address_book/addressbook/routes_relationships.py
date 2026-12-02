@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import audit, christmas, relationships, repo
 from .db import transaction
-from .textutil import display_name_for, join_names
+from .textutil import display_name_for, join_names, validate_date_parts
 from .web import current_user, get_db, redirect, render
 
 router = APIRouter()
@@ -21,7 +21,12 @@ def _int(v) -> int | None:
 
 
 def _when(form, prefix: str) -> tuple:
-    return (_int(form.get(f"{prefix}_day")), _int(form.get(f"{prefix}_month")), _int(form.get(f"{prefix}_year")))
+    return validate_date_parts(
+        _int(form.get(f"{prefix}_day")),
+        _int(form.get(f"{prefix}_month")),
+        _int(form.get(f"{prefix}_year")),
+        allow_month_only=True,
+    )
 
 
 def _person_or_404(conn, mid: int) -> dict:
@@ -73,6 +78,8 @@ async def partner_save(request: Request, mid: int, conn=Depends(get_db)):
         b_surname = partner["surname"]
     elif _int(pick):
         b = _person_or_404(conn, _int(pick))
+        if b["id"] == a["id"]:
+            return redirect(request, f"/members/{mid}/partner", "Choose someone else")
         partner = {"id": b["id"]}
         b_surname = b["surname"]
     else:
@@ -86,15 +93,18 @@ async def partner_save(request: Request, mid: int, conn=Depends(get_db)):
               "surname": relationships.surname_choice(form.get("b_surname") or "keep", b_surname, a["surname"],
                                                       form.get("b_surname_custom") or "") if pick != "new" else None},
     }
-    living = form.get("living") or "stay"
+    living = form.get("living")
+    if living not in ("stay", "with_a", "with_b", "new"):
+        living = "stay"
     new_fields = address = None
     if living == "new":
         surname = names["a"]["surname"] or a["surname"]
         label = (form.get("label_name") or "").strip()
+        xmas_method = form.get("xmas_method")
         new_fields = {"label_name": label, "surname": surname,
                       "display_name": label or surname or a["first_name"],
                       "xmas_on_list": 1 if form.get("xmas_on_list") else 0,
-                      "xmas_method": form.get("xmas_method") or "post"}
+                      "xmas_method": xmas_method if xmas_method in ("post", "hand") else "post"}
         address = {f: (form.get(f) or "").strip() for f in repo.ADDRESS_FIELDS}
     word = {"married": "got married", "civil": "became civil partners", "partners": "got together"}[kind]
     with transaction(conn):
@@ -136,7 +146,7 @@ def end_form(request: Request, pid: int, conn=Depends(get_db)):
         people.append({"m": m, "before": relationships.name_before(conn, m["id"], pid)})
     together = p["a"]["household_id"] == p["b"]["household_id"]
     return render(request, "partner_end.html", pa=p, people=people, together=together,
-                  reasons=relationships.END_REASONS[p["kind"]], back=request.query_params.get("from"))
+                  reasons=relationships.END_REASONS[p["kind"]], back=_int(request.query_params.get("from")))
 
 
 @router.post("/partnerships/{pid}/end")
@@ -172,7 +182,7 @@ async def end_save(request: Request, pid: int, conn=Depends(get_db)):
 def edit_form(request: Request, pid: int, conn=Depends(get_db)):
     p = _partnership_or_404(conn, pid)
     return render(request, "partner_edit.html", pa=p, KINDS=relationships.KINDS,
-                  reasons=relationships.END_REASONS[p["kind"]], back=request.query_params.get("from"))
+                  reasons=relationships.END_REASONS[p["kind"]], back=_int(request.query_params.get("from")))
 
 
 @router.post("/partnerships/{pid}/edit")

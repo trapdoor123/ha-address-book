@@ -9,10 +9,29 @@ from fastapi.responses import JSONResponse
 from . import audit, birthdays, christmas, relationships, repo
 from .db import get_settings, transaction
 from .routes_contacts import season_year
-from .web import current_user, get_db, redirect, render
+from .web import current_user, get_db, redirect, render, safe_redirect_path
 
 router = APIRouter()
 TOGGLE_FIELDS = {"written", "sent", "received", "label_printed", "sending"}
+SHOW_FILTERS = {"todo", "hand", "post", "all", "received"}
+
+
+def _int(v, default: int, lo: int | None = None, hi: int | None = None) -> int:
+    try:
+        val = int(v)
+    except (TypeError, ValueError):
+        return default
+    if lo is not None:
+        val = max(lo, val)
+    if hi is not None:
+        val = min(hi, val)
+    return val
+
+
+def _valid_year(year: int) -> int:
+    if not (1900 <= year <= 2100):
+        raise HTTPException(400, "Invalid year")
+    return year
 
 
 @router.get("/christmas")
@@ -22,6 +41,7 @@ def christmas_index(request: Request):
 
 @router.get("/christmas/{year}")
 def season_view(request: Request, year: int, conn=Depends(get_db)):
+    _valid_year(year)
     settings = get_settings(conn)
     season = christmas.get_season(conn, year)
     all_seasons = christmas.seasons(conn)
@@ -30,7 +50,10 @@ def season_view(request: Request, year: int, conn=Depends(get_db)):
                                " AND xmas_on_list=1").fetchone()[0]
         return render(request, "christmas_start.html", year=year, on_list=on_list, seasons=all_seasons)
     recips = christmas.recipients(conn, season, settings)
-    show = request.query_params.get("show", "todo" if year >= date.today().year else "all")
+    default_show = "todo" if year >= date.today().year else "all"
+    show = request.query_params.get("show", default_show)
+    if show not in SHOW_FILTERS:
+        show = default_show
     sending = [r for r in recips if r["sending"]]
     filters = {
         "todo": [r for r in sending if not r["sent"]],
@@ -39,7 +62,7 @@ def season_view(request: Request, year: int, conn=Depends(get_db)):
         "all": sending,
         "received": [r for r in recips if r["received"]],
     }
-    shown = filters.get(show, sending)
+    shown = filters[show]
     groups = [
         ("Overseas post", sorted([r for r in shown if r["method"] == "post" and r["region"] != "uk"],
                                  key=lambda r: (r["deadline"] or {}).get("date", "9"))),
@@ -59,9 +82,11 @@ def season_view(request: Request, year: int, conn=Depends(get_db)):
 
 @router.post("/christmas/{year}/start")
 def season_start(request: Request, year: int, conn=Depends(get_db)):
+    _valid_year(year)
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Started Christmas {year}")
         christmas.start_season(conn, batch, year)
+        audit.discard_if_empty(conn, batch)
     return redirect(request, f"/christmas/{year}", f"Christmas {year} started from your card list")
 
 
@@ -70,7 +95,7 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
     if field not in TOGGLE_FIELDS:
         raise HTTPException(400)
     r = conn.execute("SELECT r.*, m.year FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
-                     " WHERE r.id=?", (rid,)).fetchone()
+                     " WHERE r.id=? AND r.deleted_at IS NULL AND m.deleted_at IS NULL", (rid,)).fetchone()
     if r is None:
         raise HTTPException(404)
     new = 0 if r[field] else 1
@@ -80,6 +105,7 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Christmas {r['year']}: {field} {'on' if new else 'off'}")
         audit.update(conn, batch, "mailing_recipients", rid, changes)
+        audit.discard_if_empty(conn, batch)
     if "application/json" in request.headers.get("accept", ""):
         return JSONResponse({"field": field, "value": new, "written": changes.get("written")})
     return redirect(request, f"/christmas/{r['year']}" + _keep(request))
@@ -88,6 +114,7 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
 @router.post("/birthdays/{mid}/{year}/sent")
 async def birthday_card_sent(request: Request, mid: int, year: int, conn=Depends(get_db)):
     """Tick (or untick) a birthday card as sent for that year's birthday."""
+    _valid_year(year)
     m = repo.get_member(conn, mid)
     if m is None or m["deleted_at"]:
         raise HTTPException(404)
@@ -96,13 +123,13 @@ async def birthday_card_sent(request: Request, mid: int, year: int, conn=Depends
         new = birthdays.toggle_card_sent(conn, batch, mid, year)
     if "application/json" in request.headers.get("accept", ""):
         return JSONResponse({"value": int(new)})
-    back = request.query_params.get("next") or "/birthdays"
-    return redirect(request, back if back.startswith("/") else "/birthdays")
+    back = safe_redirect_path(request.query_params.get("next"), "/birthdays")
+    return redirect(request, back)
 
 
 def _keep(request: Request) -> str:
     show = request.query_params.get("show")
-    return f"?show={show}" if show else ""
+    return f"?show={show}" if show in SHOW_FILTERS else ""
 
 
 @router.post("/christmas/r/{rid}/method")
@@ -110,7 +137,7 @@ async def set_method(request: Request, rid: int, conn=Depends(get_db)):
     form = await request.form()
     method = form.get("method")
     r = conn.execute("SELECT r.*, m.year FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
-                     " WHERE r.id=?", (rid,)).fetchone()
+                     " WHERE r.id=? AND r.deleted_at IS NULL AND m.deleted_at IS NULL", (rid,)).fetchone()
     if r is None or method not in ("hand", "post"):
         raise HTTPException(400)
     with transaction(conn):
@@ -118,13 +145,15 @@ async def set_method(request: Request, rid: int, conn=Depends(get_db)):
         audit.update(conn, batch, "mailing_recipients", rid, {"method": method})
         if form.get("remember"):
             audit.update(conn, batch, "households", r["household_id"], {"xmas_method": method})
+        audit.discard_if_empty(conn, batch)
     return redirect(request, f"/christmas/{r['year']}" + _keep(request))
 
 
 @router.post("/christmas/{year}/add")
 async def season_add(request: Request, year: int, conn=Depends(get_db)):
+    _valid_year(year)
     form = await request.form()
-    hid = int(form.get("household_id") or 0)
+    hid = _int(form.get("household_id"), 0)
     received_only = form.get("mode") == "received"
     season = christmas.get_season(conn, year)
     h = repo.get_household(conn, hid)
@@ -136,11 +165,13 @@ async def season_add(request: Request, year: int, conn=Depends(get_db)):
         christmas.add_recipient(conn, batch, season["id"], hid, sending=not received_only, received=received_only)
         if not received_only and form.get("remember"):
             audit.update(conn, batch, "households", hid, {"xmas_on_list": 1})
+        audit.discard_if_empty(conn, batch)
     return redirect(request, f"/christmas/{year}", "Added")
 
 
 @router.get("/christmas/{year}/review")
 def season_review(request: Request, year: int, conn=Depends(get_db)):
+    _valid_year(year)
     season = christmas.get_season(conn, year)
     if season is None:
         raise HTTPException(404)
@@ -161,12 +192,14 @@ async def set_on_list(request: Request, hid: int, conn=Depends(get_db)):
         batch = audit.start_batch(conn, current_user(request),
                                   f"{'Added' if on else 'Removed'} {h['display_name']} {'to' if on else 'from'} the card list")
         audit.update(conn, batch, "households", hid, {"xmas_on_list": on})
-    back = form.get("back") or f"/households/{hid}"
+        audit.discard_if_empty(conn, batch)
+    back = safe_redirect_path(form.get("back"), f"/households/{hid}")
     return redirect(request, back, "Card list updated")
 
 
 @router.post("/christmas/{year}/labels")
 def season_labels(request: Request, year: int, conn=Depends(get_db)):
+    _valid_year(year)
     season = christmas.get_season(conn, year)
     if season is None:
         raise HTTPException(404)
@@ -185,7 +218,7 @@ def season_labels(request: Request, year: int, conn=Depends(get_db)):
 def birthdays_view(request: Request, conn=Depends(get_db)):
     settings = get_settings(conn)
     view = request.query_params.get("view", "upcoming")
-    days = int(request.query_params.get("days", "60"))
+    days = _int(request.query_params.get("days"), 60, 1, 366)
     missing = conn.execute(
         "SELECT COUNT(*) FROM members m JOIN households h ON h.id=m.household_id WHERE m.deleted_at IS NULL"
         " AND h.deleted_at IS NULL AND m.kind='person' AND m.status='current' AND m.bday_day IS NULL").fetchone()[0]

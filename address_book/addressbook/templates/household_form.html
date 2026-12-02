@@ -15,8 +15,7 @@
   </div>
 </fieldset>
 
-{% if h %}{% set intro = 'Use this to correct mistakes. If they\'ve moved house, use <a href="' ~ base ~ '/households/' ~ h.id ~ '/move">They moved</a> so the old address is kept.' %}{% endif %}
-{{ address_fields(address, 'Address', intro if h else '') }}
+{{ address_fields(address, 'Address', move_url=(base ~ '/households/' ~ h.id ~ '/move') if h else '') }}
 
 <fieldset>
   <legend>Christmas card</legend>

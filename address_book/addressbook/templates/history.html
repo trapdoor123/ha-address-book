@@ -18,7 +18,7 @@
     {% elif b.undone_by %}<span class="badge">Undone</span>{% endif %}
   </div>
   <small class="muted">{{ b.user_display }} · {{ b.ts | when }}{% if b.count > 1 %} · {{ b.count }} changes{% endif %}</small>
-  {% if b.count > 1 or b.lines[0] != b.label %}
+  {% if b.lines and (b.count > 1 or b.lines[0] != b.label) %}
   <ul class="issues" style="color:var(--muted)">
     {% for l in b.lines %}<li>{{ l }}</li>{% endfor %}
     {% if b.more %}<li>…and {{ b.more }} more</li>{% endif %}
@@ -29,7 +29,7 @@
 <p class="empty">No changes yet.</p>
 {% endfor %}
 <div class="actions">
-  {% if page > 1 %}<a class="btn" href="?page={{ page - 1 }}{{ '&user=' ~ who if who }}">‹ Newer</a>{% endif %}
-  {% if more_pages %}<a class="btn" href="?page={{ page + 1 }}{{ '&user=' ~ who if who }}">Older ›</a>{% endif %}
+  {% if page > 1 %}<a class="btn" href="?page={{ page - 1 }}{{ '&user=' ~ (who | urlencode) if who }}">‹ Newer</a>{% endif %}
+  {% if more_pages %}<a class="btn" href="?page={{ page + 1 }}{{ '&user=' ~ (who | urlencode) if who }}">Older ›</a>{% endif %}
 </div>
 {% endblock %}

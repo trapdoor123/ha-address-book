@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import date, datetime, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse
@@ -19,6 +20,8 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
+MAX_UPLOAD = 10 * 1024 * 1024
+_INGRESS_RE = re.compile(r"^/(?!/)([A-Za-z0-9._~/@-]*)$")
 
 
 def get_db():
@@ -30,7 +33,32 @@ def get_db():
 
 
 def ingress_base(request: Request) -> str:
-    return (request.headers.get("x-ingress-path") or "").rstrip("/")
+    raw = (request.headers.get("x-ingress-path") or "").rstrip("/")
+    if not raw or not _INGRESS_RE.fullmatch(raw) or ".." in raw.split("/"):
+        return ""
+    return raw
+
+
+def safe_redirect_path(path: str | None, default: str = "/") -> str:
+    """Allow only local relative paths starting with a single '/'."""
+    p = (path or "").strip()
+    if not p or not p.startswith("/") or p.startswith("//") or "\\" in p:
+        return default
+    if any(ord(c) < 32 or ord(c) == 127 for c in p):
+        return default
+    parts = urlsplit(p)
+    if parts.scheme or parts.netloc:
+        return default
+    return p
+
+
+async def read_upload(upload, max_bytes: int | None = None) -> bytes | None:
+    """Read an uploaded file up to max_bytes; return None if it exceeds the limit."""
+    limit = MAX_UPLOAD if max_bytes is None else max_bytes
+    data = await upload.read(limit + 1)
+    if len(data) > limit:
+        return None
+    return data
 
 
 def current_user(request: Request) -> User:
@@ -42,6 +70,7 @@ def current_user(request: Request) -> User:
 
 
 def redirect(request: Request, path: str, msg: str | None = None, **params) -> RedirectResponse:
+    path = safe_redirect_path(path, "/")
     if msg:
         params["msg"] = msg
     query = ("&" if "?" in path else "?") + urlencode(params) if params else ""
@@ -61,7 +90,10 @@ def _to_date(value):
     if isinstance(value, date):
         return value
     if isinstance(value, str) and value:
-        return date.fromisoformat(value[:10])
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
     return None
 
 
@@ -74,7 +106,10 @@ def when(value) -> str:
     """Timestamp from the audit log, shown in local time."""
     if not value:
         return ""
-    dt = datetime.fromisoformat(value)
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return ""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     local = dt.astimezone()
@@ -87,9 +122,10 @@ def when(value) -> str:
 
 
 def birthday_text(m: dict) -> str:
-    if not m.get("bday_day") or not m.get("bday_month"):
+    month = m.get("bday_month")
+    if not m.get("bday_day") or not isinstance(month, int) or not (1 <= month <= 12):
         return ""
-    text = f"{m['bday_day']} {MONTH_NAMES[m['bday_month']]}"
+    text = f"{m['bday_day']} {MONTH_NAMES[month]}"
     if m.get("bday_year"):
         text += f" {m['bday_year']}"
     return text
@@ -124,7 +160,8 @@ def days_text(n: int) -> str:
 
 def short_places(label: str, keep: int = 2) -> str:
     """'Belgium, France, Germany, Ireland' -> 'Belgium, France +2'."""
-    parts = [x.strip() for x in (label or "").split(",") if x.strip()]
+    label = label or ""
+    parts = [x.strip() for x in label.split(",") if x.strip()]
     if len(parts) <= keep + 1:
         return label
     return f"{', '.join(parts[:keep])} +{len(parts) - keep}"

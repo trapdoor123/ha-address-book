@@ -144,10 +144,43 @@ def canonical_country(country: str) -> str:
         return "United Kingdom"
     if n in _ALIASES:
         return _ALIASES[n]
-    for name in EUROPE:
+    for name in EUROPE | WORLD:
         if _norm(name) == n:
             return name
     return (country or "").strip().title() if (country or "").islower() else (country or "").strip()
+
+
+def validate_date_parts(day: int | None, month: int | None, year: int | None,
+                        allow_month_only: bool = False) -> tuple[int | None, int | None, int | None]:
+    """Validate optional (day, month, year) calendar fields; drop invalid combinations."""
+    from datetime import date as _date
+    if year is not None and not (1850 <= year <= 2150):
+        year = None
+    if month is not None and not (1 <= month <= 12):
+        return None, None, year
+    if day is not None:
+        if month is None:
+            return None, None, year
+        check_year = year if year is not None else 2000  # 2000 is a leap year so 29 Feb is allowed
+        try:
+            _date(check_year, month, day)
+        except ValueError:
+            return None, None, year
+    if not allow_month_only and (day is None or month is None):
+        return None, None, year
+    return day, month, year
+
+
+def validate_iso_date(value: str | None) -> str | None:
+    """Return a clean YYYY-MM-DD string if valid, else None."""
+    from datetime import date as _date
+    s = (value or "").strip()
+    if len(s) != 10:
+        return None
+    try:
+        return _date.fromisoformat(s).isoformat()
+    except ValueError:
+        return None
 
 
 def country_region(country: str) -> str:

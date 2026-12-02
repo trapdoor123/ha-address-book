@@ -39,7 +39,11 @@ def _background_jobs(stop: threading.Event) -> None:
                 if posting.should_fetch(conn, today):
                     log.info("Checking Royal Mail posting dates: %s", posting.fetch_posting_dates(conn))
                 fetched = get_setting(conn, "bank_holidays_fetched") or ""
-                if not fetched or (datetime.now().date() - date.fromisoformat(fetched[:10])).days >= 30:
+                try:
+                    stale = not fetched or (datetime.now().date() - date.fromisoformat(fetched[:10])).days >= 30
+                except ValueError:
+                    stale = True
+                if stale:
                     posting.fetch_bank_holidays(conn)
             finally:
                 conn.close()
@@ -64,7 +68,8 @@ async def lifespan(app: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="Address Book", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Address Book", version=__version__, lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")

@@ -7,11 +7,16 @@ from . import audit, posting, repo
 
 
 def next_occurrence(day: int, month: int, today: date) -> date:
+    if not (isinstance(month, int) and 1 <= month <= 12 and isinstance(day, int) and 1 <= day <= 31):
+        raise ValueError(f"Invalid day/month: {day}/{month}")
     for year in (today.year, today.year + 1, today.year + 2):
         try:
             d = date(year, month, day)
-        except ValueError:  # 29 February in a non-leap year -> 28th
-            d = date(year, month, 28)
+        except ValueError:
+            if month == 2 and day == 29:  # 29 February in a non-leap year -> 28th
+                d = date(year, 2, 28)
+            else:
+                raise
         if d >= today:
             return d
     raise ValueError("unreachable")
@@ -34,7 +39,10 @@ def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
         h = hh.get(m["household_id"])
         if h is None or h["archived"]:
             continue
-        nxt = next_occurrence(m["bday_day"], m["bday_month"], today)
+        try:
+            nxt = next_occurrence(m["bday_day"], m["bday_month"], today)
+        except ValueError:
+            continue
         until = (nxt - today).days
         if until > days:
             continue
@@ -86,7 +94,7 @@ def by_month(conn) -> list[tuple[int, list[dict]]]:
                           " ORDER BY bday_month, bday_day"):
         m = dict(m)
         h = hh.get(m["household_id"])
-        if h is None:
+        if h is None or m["bday_month"] not in months:
             continue
         months[m["bday_month"]].append({"member": m, "household": h})
     return list(months.items())

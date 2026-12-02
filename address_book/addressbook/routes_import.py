@@ -9,10 +9,9 @@ from . import quality, repo
 from .db import get_settings, now_iso, transaction
 from .importers import birthdays as bimport
 from .importers import excel
-from .web import current_user, get_db, redirect, render
+from .web import MAX_UPLOAD, current_user, get_db, read_upload, redirect, render
 
 router = APIRouter()
-MAX_UPLOAD = 10 * 1024 * 1024
 
 
 def _session(conn, sid: int, kind: str) -> dict:
@@ -39,8 +38,8 @@ async def excel_upload(request: Request, conn=Depends(get_db)):
     upload = form.get("file")
     if upload is None or not getattr(upload, "filename", ""):
         return redirect(request, "/import", "Choose a file first")
-    data = await upload.read()
-    if len(data) > MAX_UPLOAD:
+    data = await read_upload(upload, MAX_UPLOAD)
+    if data is None:
         return redirect(request, "/import", "That file is too big")
     try:
         sheets = excel.read_file(upload.filename, data)
@@ -64,8 +63,10 @@ async def excel_upload(request: Request, conn=Depends(get_db)):
 def excel_map(request: Request, sid: int, conn=Depends(get_db)):
     s = _session(conn, sid, "excel")
     sheet = request.query_params.get("sheet") or s["sheet"]
+    if sheet not in s["sheets"]:
+        sheet = s["sheet"]
     line = request.query_params.get("header_line")
-    header_row = int(line) - 1 if line and line.isdigit() else s["header_row"]
+    header_row = int(line) - 1 if line and line.isdigit() and int(line) >= 1 else s["header_row"]
     rows = s["sheets"].get(sheet) or next(iter(s["sheets"].values()))
     header_row = max(0, min(header_row, len(rows) - 1))
     mapping = s["mapping"] if (sheet == s["sheet"] and header_row == s["header_row"]) \
@@ -82,8 +83,14 @@ async def excel_map_save(request: Request, sid: int, conn=Depends(get_db)):
     s = _session(conn, sid, "excel")
     form = await request.form()
     sheet = form.get("sheet") or s["sheet"]
-    header_row = int(form.get("header_row") or 0)
+    if sheet not in s["sheets"]:
+        sheet = s["sheet"]
     rows = s["sheets"][sheet]
+    try:
+        header_row = int(form.get("header_row") or 0)
+    except ValueError:
+        header_row = 0
+    header_row = max(0, min(header_row, len(rows) - 1))
     mapping = [form.get(f"col_{i}") or "ignore" for i in range(len(rows[header_row]))]
     mapping = [m if m in excel.FIELD_KEYS else "ignore" for m in mapping]
     parsed = excel.parse(rows, header_row, mapping, repo.all_households(conn))
@@ -109,6 +116,8 @@ def excel_preview(request: Request, sid: int, conn=Depends(get_db)):
 @router.post("/import/excel/{sid}/commit")
 async def excel_commit(request: Request, sid: int, conn=Depends(get_db)):
     s = _session(conn, sid, "excel")
+    if "parsed" not in s:
+        return redirect(request, f"/import/excel/{sid}/map")
     form = await request.form()
     edits = {}
     for r in s["parsed"]["rows"]:
@@ -134,11 +143,15 @@ async def birthdays_upload(request: Request, conn=Depends(get_db)):
     upload = form.get("file")
     if upload is None or not getattr(upload, "filename", ""):
         return redirect(request, "/import", "Choose a file first")
-    text = (await upload.read()).decode("utf-8-sig", errors="replace")
+    raw = await read_upload(upload, MAX_UPLOAD)
+    if raw is None:
+        return redirect(request, "/import", "That file is too big")
+    text = raw.decode("utf-8-sig", errors="replace")
     rows = bimport.parse_csv(text)
     if not rows:
         return redirect(request, "/import", "No birthdays found. The CSV needs a 'name' column.")
     with transaction(conn):
+        conn.execute("DELETE FROM import_sessions WHERE created_at < datetime('now', '-2 days')")
         cur = conn.execute("INSERT INTO import_sessions(kind, filename, created_at, data) VALUES('birthdays',?,?,?)",
                            (upload.filename, now_iso(), json.dumps({"rows": rows})))
     return redirect(request, f"/import/birthdays/{cur.lastrowid}")
