@@ -8,7 +8,8 @@ from fastapi.responses import JSONResponse
 
 from . import addresses, audit, birthdays, christmas, history, matching, quality, relationships, repo
 from .db import get_settings, transaction
-from .textutil import display_name_for, greeting_names, join_names, suggest_label_names
+from .textutil import (display_name_for, envelope_names_unknown, greeting_names, join_names,
+                       missing_titles, suggest_label_names)
 from .web import current_user, get_db, redirect, render
 
 router = APIRouter()
@@ -130,12 +131,16 @@ async def household_create(request: Request, conn=Depends(get_db)):
 @router.get("/households/{hid}")
 def household_detail(request: Request, hid: int, conn=Depends(get_db)):
     h = _household_or_404(conn, hid)
-    suggestions = []
+    suggestions, untitled, unknown = [], [], False
     if request.query_params.get("suggest"):
-        suggestions = suggest_label_names(h["surname"], h["members"], h["label_name"])
+        couple = _couple_here(conn, h)
+        suggestions = suggest_label_names(h["surname"], h["members"], h["label_name"], couple)
+        untitled = missing_titles(h["members"], h["label_name"], couple)
+        unknown = envelope_names_unknown(h["label_name"], h["members"])
     quality.annotate(conn, [h])
     return render(request, "household.html", h=h, greeting=greeting_names(h["members"]),
-                  suggestions=suggestions, xmas_history=christmas.household_history(conn, hid),
+                  suggestions=suggestions, untitled=untitled, envelope_unknown=unknown,
+                  xmas_history=christmas.household_history(conn, hid),
                   revisions=history.household_revisions(conn, hid),
                   extras=relationships.member_extras(conn, h["members"]))
 
@@ -195,6 +200,30 @@ def household_delete(request: Request, hid: int, conn=Depends(get_db)):
         batch = audit.start_batch(conn, current_user(request), f"Deleted {h['display_name']}")
         audit.soft_delete(conn, batch, "households", hid)
     return redirect(request, "/households", f"{h['display_name']} moved to the Bin")
+
+
+def _couple_here(conn, h: dict) -> set[int] | None:
+    """The ids of a recorded couple who both live in this household, if there is one."""
+    here = {m["id"] for m in h["members"]}
+    for mid, link in relationships.active_partners(conn).items():
+        if mid in here and link["partner_id"] in here:
+            return {mid, link["partner_id"]}
+    return None
+
+
+@router.post("/households/{hid}/titles")
+async def household_titles(request: Request, hid: int, conn=Depends(get_db)):
+    """Set titles (Mr, Mrs…) for people on the envelope, then show the suggestions again."""
+    h = _household_or_404(conn, hid)
+    form = await request.form()
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request), f"Titles for {h['display_name']}")
+        for m in h["members"]:
+            t = (form.get(f"title_{m['id']}") or "").strip()
+            if t and t != (m["title"] or ""):
+                audit.update(conn, batch, "members", m["id"], {"title": t})
+        audit.discard_if_empty(conn, batch)
+    return redirect(request, f"/households/{hid}?suggest=1")
 
 
 @router.post("/households/{hid}/label-name")
@@ -302,10 +331,12 @@ def member_split_form(request: Request, mid: int, conn=Depends(get_db)):
         raise HTTPException(404)
     h = _household_or_404(conn, m["household_id"])
     others = [o for o in h["members"] if o["id"] != mid and o["status"] == "current"]
-    suggested = " ".join(p for p in (m["title"], m["first_name"], m["surname"]) if p)
+    options = suggest_label_names(m["surname"], [m]) or [" ".join(p for p in (m["first_name"], m["surname"]) if p)]
+    suggested = options[0]
     season = christmas.get_season(conn, season_year(date.today()))
     existing = matching.elsewhere(m, h, repo.all_households(conn))
-    return render(request, "split_form.html", h=h, m=m, others=others, suggested=suggested, season=season,
+    return render(request, "split_form.html", h=h, m=m, others=others, suggested=suggested, options=options,
+                  season=season,
                   existing=existing, where=quality.where)
 
 

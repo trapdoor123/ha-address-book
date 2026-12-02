@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.12
+
+- **Envelope name suggestions** now always lead with a formal version ("Mr T Jones", "Mr & Mrs T Jones", "Mr J Brown & Ms A Green"), followed by a few others to pick from: first names, "The Jones Family", and "& family" versions when there are children
+- A recorded couple is used for the envelope ahead of anyone else living there
+- Missing titles are borrowed from the current envelope name where possible. If they can't be, you can add titles right there to get the formal versions
+- If the envelope names people who aren't listed in Who lives here (often the case after the import), the app says so
+- **Start their own household** offers the same choices for the new envelope name
+
 ## 0.1.11
 
 - The **People** tab is now called **Households** (🏘️), because that's what it lists. Its page title and the "‹ Households" back link match

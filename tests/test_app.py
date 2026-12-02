@@ -501,3 +501,15 @@ def test_map_links_pdf_page_and_live_list(client, conn):
                                             "item_0": f"h:{hid}", "include_0": "1"})
     assert "data-pdf=" in r.text and "data-pdf-print" in r.text and "Open the PDF in a new tab" in r.text
     assert 'data-download="address-book-backup.json"' in client.get("/settings").text
+
+
+def test_envelope_suggestions_and_titles(client, conn):
+    hid = _household(client, conn, "Gwen & Bram Lark", "Lark", [{"first_name": "Gwen"}, {"first_name": "Bram"}])
+    page = client.get(f"/households/{hid}?suggest=1").text
+    assert "add titles" in page and "Show formal versions" in page
+    gwen, bram = _member_id(conn, "Gwen"), _member_id(conn, "Bram")
+    r = client.post(f"/households/{hid}/titles", data={f"title_{gwen}": "Mrs", f"title_{bram}": "Mr"})
+    assert "Mr &amp; Mrs B Lark" in r.text and "Mr B &amp; Mrs G Lark" in r.text and "Show formal versions" not in r.text
+    split = client.get(f"/members/{gwen}/split").text
+    assert 'value="Mrs G Lark"' in split and 'data-value="Gwen Lark"' in split
+

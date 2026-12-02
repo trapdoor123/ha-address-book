@@ -74,8 +74,27 @@ def test_parse_members():
 
 
 def test_suggest_label_names():
-    people = [{"kind": "person", "first_name": "Jo", "surname": "Bloggs", "title": "Mrs", "status": "current"}]
-    assert suggest_label_names("Bloggs", people)[0] == "Mrs J Bloggs"
+    from addressbook.textutil import envelope_names_unknown, missing_titles
+
+    def P(i, first, title="", surname="Bloggs"):
+        return {"id": i, "kind": "person", "first_name": first, "surname": surname, "title": title, "status": "current"}
+    assert suggest_label_names("Bloggs", [P(1, "Jo", "Mrs")]) == ["Mrs J Bloggs", "Mrs Jo Bloggs", "Jo Bloggs"]
+    # A couple: the formal versions come first
+    assert suggest_label_names("Bloggs", [P(1, "Ted", "Mr"), P(2, "Jo", "Mrs")])[:3] == [
+        "Mr & Mrs T Bloggs", "Mr T & Mrs J Bloggs", "Ted & Jo Bloggs"]
+    # Titles missing: borrowed from the envelope name ("Mr & Mrs T…" means Ted is the Mr)
+    assert suggest_label_names("Bloggs", [P(1, "Jo"), P(2, "Ted")], "Mr & Mrs T Bloggs")[0] == "Mr T & Mrs J Bloggs"
+    # A recorded couple with a child: they're on the envelope, with family options
+    out = suggest_label_names("Bloggs", [P(3, "Kit"), P(1, "Ted", "Mr"), P(2, "Jo", "Mrs")], "", {1, 2})
+    assert out[0] == "Mr & Mrs T Bloggs & family" and "The Bloggs Family" in out
+    # Different surnames
+    assert suggest_label_names("Platt", [P(1, "Hugo", "Mr", "Platt"), P(2, "Gwen", "Ms", "Lark")])[0] == \
+        "Mr H Platt & Ms G Lark"
+    # No titles at all: say which people need one
+    assert [p["first_name"] for p in missing_titles([P(1, "Ted"), P(2, "Jo")], "Ted & Jo Bloggs")] == ["Ted", "Jo"]
+    # Envelope names people who aren't listed (imported parents, children listed)
+    assert envelope_names_unknown("Mr & Mrs P Bloggs", [P(1, "Kit"), P(2, "Rory")])
+    assert not envelope_names_unknown("Mr & Mrs T Bloggs", [P(1, "Ted"), P(2, "Jo")])
 
 
 def test_label_fit_and_render():

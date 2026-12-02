@@ -301,3 +301,11 @@
     document.addEventListener("click", function (e) { if (!box.contains(e.target)) close(); });
   });
 })();
+
+// Buttons that fill a text box with a suggestion: data-fill="#field" data-value="…".
+document.addEventListener("click", function (e) {
+  const b = e.target.closest("[data-fill]");
+  if (!b) return;
+  const field = document.querySelector(b.getAttribute("data-fill"));
+  if (field) { field.value = b.getAttribute("data-value"); field.focus(); }
+});
