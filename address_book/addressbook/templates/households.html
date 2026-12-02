@@ -20,7 +20,7 @@
   {% for t in tags %}<a href="{{ base }}/households?tag={{ t | urlencode }}{{ qs }}" class="{{ 'on' if params.get('tag') == t }}">{{ t }}</a>{% endfor %}
   <a href="{{ base }}/households?archived=1{{ qs }}" class="{{ 'on' if params.get('archived') }}">Archived</a>
 </div>
-{% if q %}<p class="muted">Matching “{{ q }}” · <a href="{{ base }}/households">clear</a></p>{% endif %}
+{% if q %}<p class="muted">Matching “{{ q }}” · <a href="{{ base }}/households">Clear</a></p>{% endif %}
 <div class="card" style="padding: 4px 14px">
 {% if rows %}
 <ul class="list">

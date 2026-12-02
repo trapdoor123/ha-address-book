@@ -4,9 +4,9 @@
 <p><a href="{{ base }}/import/excel/{{ s.id }}/map">‹ Change column matching</a></p>
 <h1>Preview: {{ total }} households</h1>
 <div class="stats">
-  <div class="stat"><b>{{ total - flagged }}</b><small>look fine</small></div>
-  <div class="stat"><b>{{ flagged }}</b><small>to check</small></div>
-  {% if dupes %}<div class="stat"><b>{{ dupes }}</b><small>already here (skipped)</small></div>{% endif %}
+  <div class="stat"><b>{{ total - flagged }}</b><small>Look fine</small></div>
+  <div class="stat"><b>{{ flagged }}</b><small>To check</small></div>
+  {% if dupes %}<div class="stat"><b>{{ dupes }}</b><small>Already here (skipped)</small></div>{% endif %}
   <div class="stat"><b>{{ years | length }}</b><small>Christmas years</small></div>
 </div>
 <p class="muted">Flagged rows are still imported. Anything still worth a look afterwards shows on the household's page and under <b>Needs attention</b>, where you can fix it or mark it as fine. You can fix the envelope name or family members here. In the family list, write <code>(d)</code> after someone who has passed away and <code>(dog)</code>, <code>(cat)</code> and so on after a pet.</p>

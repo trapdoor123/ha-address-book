@@ -8,10 +8,10 @@
 </div>
 
 <div class="stats">
-  <div class="stat"><b>{{ s.total }}</b><small>cards</small></div>
-  <div class="stat"><b>{{ s.written }}</b><small>written</small></div>
-  <div class="stat"><b>{{ s.sent }}</b><small>sent</small></div>
-  <div class="stat"><b>{{ s.received }}</b><small>received</small></div>
+  <div class="stat"><b>{{ s.total }}</b><small>Cards</small></div>
+  <div class="stat"><b>{{ s.written }}</b><small>Written</small></div>
+  <div class="stat"><b>{{ s.sent }}</b><small>Sent</small></div>
+  <div class="stat"><b>{{ s.received }}</b><small>Received</small></div>
 </div>
 <p class="muted">{{ s.post_uk }} UK post · {{ s.post_overseas }} overseas · {{ s.hand }} by hand{% if s.post_uk or s.post_overseas %} → stamps: {{ s.post_uk }} × UK{% if s.post_overseas %}, {{ s.post_overseas }} × international{% endif %}{% endif %}</p>
 
@@ -53,10 +53,10 @@
       <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
       {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
-      <details style="margin-top:2px"><summary><small class="muted">options</small></summary>
+      <details style="margin-top:2px"><summary><small class="muted">Options</small></summary>
         <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
           <select name="method" style="width:auto"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
-          <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> every year</label>
+          <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> Every year</label>
           <button class="small">Change</button>
         </form>
         <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sending?show={{ show }}" class="inline">
@@ -71,10 +71,10 @@
     </div>
     <div class="toggles">
       {% if r.sending %}
-      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/written?show={{ show }}" data-toggle data-field="written"><button class="toggle {{ 'on' if r.written }}" title="Written"><b>✍️</b>written</button></form>
-      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sent?show={{ show }}" data-toggle data-field="sent"><button class="toggle {{ 'on' if r.sent }}" title="Sent"><b>{{ '📮' if r.method == 'post' else '🤝' }}</b>{{ 'posted' if r.method == 'post' else 'given' }}</button></form>
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/written?show={{ show }}" data-toggle data-field="written"><button class="toggle {{ 'on' if r.written }}" title="Written"><b>✍️</b>Written</button></form>
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sent?show={{ show }}" data-toggle data-field="sent"><button class="toggle {{ 'on' if r.sent }}" title="Sent"><b>{{ '📮' if r.method == 'post' else '🤝' }}</b>{{ 'Posted' if r.method == 'post' else 'Given' }}</button></form>
       {% endif %}
-      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/received?show={{ show }}" data-toggle data-field="received"><button class="toggle {{ 'on' if r.received }}" title="Card received"><b>📬</b>got one</button></form>
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/received?show={{ show }}" data-toggle data-field="received"><button class="toggle {{ 'on' if r.received }}" title="Card received"><b>📬</b>Got one</button></form>
     </div>
   </li>
   {% endfor %}
