@@ -34,7 +34,7 @@
       </div>
       <div class="toggles">
         {% if b.can_label and not b.sent %}<a class="btn small label-btn" href="{{ base }}/labels/prepare?items=m:{{ m.id }}&title={{ ('Birthday: ' ~ m.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
-        {% if b.card %}<form method="post" action="{{ base }}/birthdays/{{ m.id }}/{{ b.date.year }}/sent?next={{ ('/birthdays?days=' ~ days) | urlencode }}" data-toggle><button class="toggle sent-toggle {{ 'on' if b.sent }}" title="Mark the card as {{ 'given' if m.greeting == 'hand' else 'sent' }}"><b>✓</b>{{ 'Given' if m.greeting == 'hand' else 'Sent' }}</button></form>{% endif %}
+        {% if b.card %}<form method="post" action="{{ base }}/birthdays/{{ m.id }}/{{ b.date.year }}/sent?next={{ ('/birthdays?days=' ~ days) | urlencode }}" data-toggle>{% set verb = 'Given' if m.greeting == 'hand' else 'Sent' %}<button class="btn small sent-toggle {{ 'on' if b.sent }}" title="Tap when the card has {{ 'been given' if m.greeting == 'hand' else 'gone' }}"><span class="if-off">Mark {{ verb | lower }}</span><span class="if-on">✓ {{ verb }}</span></button></form>{% endif %}
       </div>
     </li>
     {% endfor %}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19
+
+- Birthdays page: the button now says **Mark sent** (or **Mark given**) until you tap it, so it can't be mistaken for "already sent". Once tapped it shows **✓ Sent** in green
+
 ## 0.1.18
 
 - Birthdays page: the button now reads **✓ Sent** (or **✓ Given** for cards by hand), with no emoji
