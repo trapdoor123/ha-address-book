@@ -89,6 +89,25 @@ def test_birthday_import_matching(client, conn):
     assert sam["greeting"] == "hand" and sam["lead_days"] == 10
 
 
+def test_birthday_import_new_household(client, conn):
+    import_sample(client)
+    csv = "name,day,month,year,lead_days,greeting,note\nRory Finch,4,7,1999,,post,\nIvo Lark,5,8,,,post,\n"
+    r = client.post("/import/birthdays", files={"file": ("b.csv", csv.encode())})
+    assert "New household for Rory Finch" in r.text
+    sid = re.search(r"/import/birthdays/(\d+)/commit", r.text).group(1)
+    r = client.post(f"/import/birthdays/{sid}/commit", data={"choice_2": "newhh", "choice_3": "skip"})
+    assert "1 new household made for them" in r.text
+    h = conn.execute("SELECT * FROM households WHERE label_name='Rory Finch'").fetchone()
+    assert h["surname"] == "Finch" and not h["xmas_on_list"]
+    m = conn.execute("SELECT * FROM members WHERE household_id=?", (h["id"],)).fetchone()
+    assert (m["first_name"], m["bday_day"], m["bday_month"], m["bday_year"]) == ("Rory", 4, 7, 1999)
+    assert "No address" in client.get(f"/households/{h['id']}").text or "no address" in client.get(f"/households/{h['id']}").text.lower()
+    assert "Rory Finch" in client.get("/households?attention=1").text
+    batch = conn.execute("SELECT id FROM batches WHERE label LIKE 'Imported 2 birthdays'").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT deleted_at FROM households WHERE id=?", (h["id"],)).fetchone()[0] is not None
+
+
 def test_household_crud_history_and_move(client, conn):
     r = client.post("/households/new", data={"label_name": "Mr & Mrs T Test", "surname": "Test",
                                              "line1": "5 Old Lane", "town": "Oldtown", "postcode": "ab12de",
