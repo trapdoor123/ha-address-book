@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20
+
+- Labels that started with a small letter now start with a capital: on the Christmas page (Options, Every year, Written, Posted / Given, Got one, and the Cards / Written / Sent / Received counts), "Turns 30" on Birthdays, Clear on the search, and the import preview counts
+
 ## 0.1.19
 
 - Birthdays page: the button now says **Mark sent** (or **Mark given**) until you tap it, so it can't be mistaken for "already sent". Once tapped it shows **✓ Sent** in green
