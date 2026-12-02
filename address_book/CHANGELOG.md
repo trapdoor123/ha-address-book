@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- **Last posting dates** on Home and the Christmas page are now a tidy list instead of big coloured blocks: the date first, then the service or destination on one line (long country lists are shortened to "Belgium, France +5"; the full list shows on hover), then how many cards are still to go. Deadlines within 3 days get a red edge, passed ones are greyed
+
 ## 0.1.21
 
 - **Home page "Coming up"** now matches the Birthdays page: the same **Mark sent** button and green / amber / red rows, so cards can be ticked off from Home

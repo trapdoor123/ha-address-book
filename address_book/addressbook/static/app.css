@@ -126,12 +126,22 @@ legend { font-weight: 600; padding: 0 6px; }
 .progress { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
 .progress i { display: block; height: 100%; background: var(--green); }
 
-.deadline {
-  display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px;
-  background: var(--amber-soft); color: var(--amber); margin-bottom: 6px; font-weight: 500;
+.deadlines-head { margin: 12px 0 4px; font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.deadlines { display: grid; grid-template-columns: auto 1fr auto; list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.deadlines li {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; column-gap: 10px;
+  padding: 8px 12px 8px 10px; border-left: 3px solid transparent; font-size: .92rem;
 }
-.deadline.past { background: var(--line); color: var(--muted); }
-.deadline.urgent { background: var(--accent-soft); color: var(--accent); }
+.deadlines li + li { border-top: 1px solid var(--line); }
+.deadlines .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deadlines .what small { display: block; white-space: normal; color: var(--muted); font-size: .8rem; }
+.deadlines .count { color: var(--muted); font-size: .85rem; }
+.deadlines li.urgent { border-left-color: var(--accent); }
+.deadlines li.urgent b, .deadlines li.urgent .count { color: var(--accent); font-weight: 600; }
+.deadlines li.past { color: var(--muted); }
+.deadlines li.past b { font-weight: 500; }
+.deadlines li.missing { border-left-color: var(--amber); }
+.deadlines li.missing b { color: var(--amber); }
 
 .recipient { display: flex; gap: 10px; align-items: flex-start; }
 .recipient .who { flex: 1; min-width: 0; }
