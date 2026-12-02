@@ -11,9 +11,10 @@ import re
 
 from .. import audit, repo
 from ..names import NICKNAMES, surnames_match
-from ..textutil import _norm
+from ..textutil import _norm, validate_date_parts
 
 GREETINGS = {"post", "hand", "message", "gift", "none"}
+
 
 def _int(v) -> int | None:
     try:
@@ -31,9 +32,13 @@ def parse_csv(text: str) -> list[dict]:
         if not name:
             continue
         greeting = r.get("greeting", "").lower()
+        day, month, year = validate_date_parts(_int(r.get("day")), _int(r.get("month")), _int(r.get("year")))
+        lead = _int(r.get("lead_days"))
+        if lead is not None:
+            lead = max(0, min(365, lead))
         rows.append({
-            "line": i, "name": name, "day": _int(r.get("day")), "month": _int(r.get("month")),
-            "year": _int(r.get("year")), "lead_days": _int(r.get("lead_days")),
+            "line": i, "name": name, "day": day, "month": month,
+            "year": year, "lead_days": lead,
             "greeting": greeting if greeting in GREETINGS else "",
             "note": r.get("note", "") or r.get("notes", ""),
         })
@@ -156,18 +161,20 @@ def commit(conn, user: audit.User, rows: list[dict], choices: dict[int, str],
     new_households = []
     for r in rows:
         choice = choices.get(r["line"], r["choice"])
-        if not choice or choice == "skip" or not r["day"] or not r["month"]:
+        day, month, year = validate_date_parts(r.get("day"), r.get("month"), r.get("year"))
+        if not choice or choice == "skip" or not day or not month:
             continue
-        values = {"bday_day": r["day"], "bday_month": r["month"]}
-        if r["year"]:
-            values["bday_year"] = r["year"]
-        if r["greeting"]:
+        values = {"bday_day": day, "bday_month": month}
+        if year:
+            values["bday_year"] = year
+        if r["greeting"] in GREETINGS:
             values["greeting"] = r["greeting"]
         if r["lead_days"] is not None and r["lead_days"] != default_lead:
             values["lead_days"] = r["lead_days"]
         if choice.startswith("m:"):
-            member = repo.get_member(conn, int(choice[2:]))
-            if member is None:
+            mid = _int(choice[2:])
+            member = repo.get_member(conn, mid) if mid is not None else None
+            if member is None or member["deleted_at"]:
                 continue
             new_surname = surname_update(r["name"], member["surname"])
             if new_surname:
@@ -175,9 +182,12 @@ def commit(conn, user: audit.User, rows: list[dict], choices: dict[int, str],
             repo.update_member(conn, batch, member["id"], values)
             updated += 1
         elif choice.startswith("new:"):
-            hid = int(choice[4:])
-            h = conn.execute("SELECT surname FROM households WHERE id=?", (hid,)).fetchone()
-            first, surname = _split_name(r["name"], h["surname"] if h else "")
+            hid = _int(choice[4:])
+            h = (conn.execute("SELECT surname FROM households WHERE id=? AND deleted_at IS NULL", (hid,)).fetchone()
+                 if hid is not None else None)
+            if h is None:
+                continue
+            first, surname = _split_name(r["name"], h["surname"])
             repo.create_member(conn, batch, hid, {"kind": "person", "first_name": first,
                                                   "surname": surname, **values})
             created += 1
@@ -191,6 +201,7 @@ def commit(conn, user: audit.User, rows: list[dict], choices: dict[int, str],
                                                   "surname": surname, **values})
             new_households.append(hid)
             created += 1
+    audit.discard_if_empty(conn, batch)
     if summary is not None:
         summary["households"] = new_households
     return batch, updated, created

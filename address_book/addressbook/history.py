@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from . import repo
+from . import audit, repo
 
 FIELD_LABELS = {
     "display_name": "name", "label_name": "envelope name", "surname": "surname", "phone": "phone",
@@ -43,6 +43,8 @@ class Describer:
         self._cache: dict[tuple, dict | None] = {}
 
     def _get(self, table, entity_id):
+        if table not in audit.AUDITED:
+            return None
         key = (table, entity_id)
         if key not in self._cache:
             row = self.conn.execute(f"SELECT * FROM {table} WHERE id=?", (entity_id,)).fetchone()

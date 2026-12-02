@@ -13,6 +13,16 @@ from .web import current_user, get_db, redirect, render
 router = APIRouter()
 
 
+MAX_LABELS = 2000
+
+
+def _int(v, default: int) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
 def _resolve(conn, item: str) -> dict | None:
     """Turn 'h:12', 'm:5' or 'r:9' into a name and address."""
     try:
@@ -22,15 +32,18 @@ def _resolve(conn, item: str) -> dict | None:
         return None
     member = recipient = None
     if kind == "r":
-        recipient = conn.execute("SELECT * FROM mailing_recipients WHERE id=?", (ident,)).fetchone()
+        recipient = conn.execute("SELECT * FROM mailing_recipients WHERE id=? AND deleted_at IS NULL",
+                                 (ident,)).fetchone()
         if recipient is None:
             return None
         hid = recipient["household_id"]
         if recipient["member_id"]:
             member = repo.get_member(conn, recipient["member_id"])
+            if member and member["deleted_at"]:
+                member = None
     elif kind == "m":
         member = repo.get_member(conn, ident)
-        if member is None:
+        if member is None or member["deleted_at"]:
             return None
         hid = member["household_id"]
     elif kind == "h":
@@ -57,7 +70,7 @@ def labels_index(request: Request, conn=Depends(get_db)):
 def labels_prepare(request: Request, conn=Depends(get_db)):
     p = request.query_params
     items = [i for i in p.get("items", "").split(",") if i] + p.getlist("item")
-    resolved = [r for r in (_resolve(conn, i) for i in items) if r]
+    resolved = [r for r in (_resolve(conn, i) for i in items[:MAX_LABELS]) if r]
     if not resolved:
         return redirect(request, "/labels", "Pick at least one household")
     settings = get_settings(conn)
@@ -75,9 +88,9 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     settings = get_settings(conn)
     layout = form.get("layout") if form.get("layout") in labels.LAYOUTS else settings["label_layout"]
     n = labels.per_sheet(layout)
-    start = max(1, min(n, int(form.get("start") or 1)))
+    start = max(1, min(n, _int(form.get("start"), 1)))
     blocks, recipient_ids = [], []
-    count = int(form.get("count") or 0)
+    count = max(0, min(MAX_LABELS, _int(form.get("count"), 0)))
     for i in range(count):
         if not form.get(f"include_{i}"):
             continue
