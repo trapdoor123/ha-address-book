@@ -26,9 +26,14 @@
     {% set s = xmas.summary %}
     <div class="progress"><i style="width: {{ (s.sent / s.total * 100) if s.total else 0 }}%"></i></div>
     <p><b>{{ s.sent }}</b> of {{ s.total }} card{{ 's' if s.total != 1 }} sent · {{ s.written }} written · {{ s.received }} received</p>
-    {% for d in xmas.deadlines %}
-      <div class="deadline {{ 'urgent' if d.days <= 3 }}"><span>{{ d.label }}: post by {{ d.date | nice_date }}</span><span class="nowrap">{{ d.unsent }} to go</span></div>
-    {% endfor %}
+    {% if xmas.deadlines %}
+      <p class="deadlines-head">Last posting dates</p>
+      <ul class="deadlines">
+      {% for d in xmas.deadlines %}
+        <li class="{{ 'urgent' if d.days <= 3 }}"><b class="nowrap">{{ d.date | nice_date }}</b><span class="what" title="{{ d.label }}">{{ d.label | short_places }}</span><span class="count nowrap">{{ d.unsent }} to go</span></li>
+      {% endfor %}
+      </ul>
+    {% endif %}
   {% elif show_start %}
     <p>Not started yet. Starting copies everyone on your card list into this year's checklist.</p>
     <form method="post" action="{{ base }}/christmas/{{ year }}/start"><button class="primary">Start Christmas {{ year }}</button></form>

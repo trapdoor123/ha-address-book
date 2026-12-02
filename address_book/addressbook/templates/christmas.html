@@ -16,15 +16,16 @@
 <p class="muted">{{ s.post_uk }} UK post · {{ s.post_overseas }} overseas · {{ s.hand }} by hand{% if s.post_uk or s.post_overseas %} → stamps: {{ s.post_uk }} × UK{% if s.post_overseas %}, {{ s.post_overseas }} × international{% endif %}{% endif %}</p>
 
 {% if is_current %}
+  {% if deadlines or missing %}
+  <ul class="deadlines">
   {% for d in deadlines %}
-    <div class="deadline {{ 'past' if d.days < 0 else ('urgent' if d.days <= 3 else '') }}">
-      <span>{{ d.label }}: post by {{ d.date | nice_date }}{% if d.days >= 0 %} ({{ d.days | days_text }}){% endif %}</span>
-      <span>{{ d.unsent }} of {{ d.total }} to go</span>
-    </div>
+    <li class="{{ 'past' if d.days < 0 else ('urgent' if d.days <= 3 else '') }}"><b class="nowrap">{{ d.date | nice_date }}</b><span class="what" title="{{ d.label }}">{{ d.label | short_places }}<small>{% if d.days >= 0 %}Post {{ d.days | days_text }}{% else %}Passed{% endif %}</small></span><span class="count nowrap">{{ d.unsent }} of {{ d.total }} to go</span></li>
   {% endfor %}
   {% for r in missing %}
-    <div class="deadline"><span>No posting date for {{ r.household.address.country }}. Check Royal Mail and add it in Settings.</span></div>
+    <li class="missing"><b>?</b><span class="what">No posting date for {{ r.household.address.country }}<small>Check Royal Mail and add it in Settings</small></span></li>
   {% endfor %}
+  </ul>
+  {% endif %}
 {% endif %}
 
 <div class="actions">

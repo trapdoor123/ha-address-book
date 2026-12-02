@@ -122,8 +122,16 @@ def days_text(n: int) -> str:
     return f"in {n} days"
 
 
+def short_places(label: str, keep: int = 2) -> str:
+    """'Belgium, France, Germany, Ireland' -> 'Belgium, France +2'."""
+    parts = [x.strip() for x in (label or "").split(",") if x.strip()]
+    if len(parts) <= keep + 1:
+        return label
+    return f"{', '.join(parts[:keep])} +{len(parts) - keep}"
+
+
 templates.env.filters.update(
-    nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
+    short_places=short_places, nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
     ordinal=ordinal, address_lines=repo.address_lines, one_line=repo.one_line_address,
     member_name=repo.member_name,
 )
