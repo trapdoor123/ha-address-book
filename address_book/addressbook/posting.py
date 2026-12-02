@@ -102,6 +102,18 @@ def _parse_date(text: str, year: int) -> str | None:
         return None
 
 
+def clean_label(text: str) -> str:
+    """'Royal Mail Tracked 48®†' -> 'Royal Mail Tracked 48'."""
+    text = re.sub(r"[®™†‡*]", "", text or "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _is_parcelforce(text: str) -> bool:
+    """Parcelforce rows show only product codes (express48, express10…); not needed for cards."""
+    words = (text or "").split()
+    return bool(words) and all(re.fullmatch(r"express\w*", w, re.I) for w in words)
+
+
 def parse_royal_mail(html: str, year: int) -> list[tuple[str, str, str, str]]:
     """Return rows of (kind, key, label, iso_date). Raises ValueError if the page looks wrong."""
     p = _TableParser()
@@ -122,13 +134,14 @@ def parse_royal_mail(html: str, year: int) -> list[tuple[str, str, str, str]]:
                 rows[("inland", "2nd")] = ("inland", "2nd", services, d_first)
             if re.search(r"\b1st Class\b", services, re.I):
                 rows[("inland", "1st")] = ("inland", "1st", services, d_first)
-            if not re.search(r"\b(1st|2nd) Class\b", services, re.I):
-                key = services[:80]
-                rows[("inland", key)] = ("inland", key, services, d_first)
+            if not re.search(r"\b(1st|2nd) Class\b", services, re.I) and not _is_parcelforce(services):
+                label = clean_label(services)
+                rows[("inland", label[:80])] = ("inland", label[:80], label, d_first)
         elif d_second and not d_first:
             if re.search(r"destination|bfpo|last posting", first, re.I):
                 continue
-            rows[("international", first[:120])] = ("international", first[:120], first, d_second)
+            label = clean_label(first)
+            rows[("international", label[:120])] = ("international", label[:120], label, d_second)
     out = list(rows.values())
     if not any(r[0] == "inland" and r[1] == "2nd" for r in out):
         raise ValueError("Couldn't find the 2nd Class date on the page")
@@ -157,7 +170,8 @@ def store_dates(conn, year: int, rows, source: str) -> list[str]:
         if source == "royalmail":
             keys = {(k, key) for k, key, _, _ in rows}
             for (kind, key), old in existing.items():
-                if old["source"] == "bundled" and (kind, key) not in keys:
+                # Royal Mail's latest list wins: drop rows it no longer has (yours are kept).
+                if old["source"] in ("bundled", "royalmail") and (kind, key) not in keys:
                     conn.execute("DELETE FROM posting_dates WHERE id=?", (old["id"],))
     return changes
 
