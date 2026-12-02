@@ -66,7 +66,7 @@ def excel_map(request: Request, sid: int, conn=Depends(get_db)):
     if sheet not in s["sheets"]:
         sheet = s["sheet"]
     line = request.query_params.get("header_line")
-    header_row = int(line) - 1 if line and line.isdigit() else s["header_row"]
+    header_row = int(line) - 1 if line and line.isdigit() and int(line) >= 1 else s["header_row"]
     rows = s["sheets"].get(sheet) or next(iter(s["sheets"].values()))
     header_row = max(0, min(header_row, len(rows) - 1))
     mapping = s["mapping"] if (sheet == s["sheet"] and header_row == s["header_row"]) \

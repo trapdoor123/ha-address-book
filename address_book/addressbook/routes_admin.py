@@ -114,7 +114,11 @@ def bin_empty(request: Request, conn=Depends(get_db)):
         gone = "(SELECT id FROM members WHERE deleted_at IS NOT NULL)"
         conn.execute(f"DELETE FROM name_history WHERE deleted_at IS NOT NULL OR member_id IN {gone}")
         conn.execute(f"DELETE FROM birthday_cards WHERE deleted_at IS NOT NULL OR member_id IN {gone}")
-        conn.execute(f"DELETE FROM partnerships WHERE deleted_at IS NOT NULL OR member_a IN {gone} OR member_b IN {gone}")
+        dead_partnerships = (f"(SELECT id FROM partnerships WHERE deleted_at IS NOT NULL"
+                             f" OR member_a IN {gone} OR member_b IN {gone})")
+        # A living partner's name change can still point at the partnership being removed.
+        conn.execute(f"UPDATE name_history SET partnership_id=NULL WHERE partnership_id IN {dead_partnerships}")
+        conn.execute(f"DELETE FROM partnerships WHERE id IN {dead_partnerships}")
         conn.execute("DELETE FROM members WHERE deleted_at IS NOT NULL")
         conn.execute("DELETE FROM addresses WHERE deleted_at IS NOT NULL")
         for hid in dead:

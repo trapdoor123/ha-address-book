@@ -146,7 +146,7 @@ def end_form(request: Request, pid: int, conn=Depends(get_db)):
         people.append({"m": m, "before": relationships.name_before(conn, m["id"], pid)})
     together = p["a"]["household_id"] == p["b"]["household_id"]
     return render(request, "partner_end.html", pa=p, people=people, together=together,
-                  reasons=relationships.END_REASONS[p["kind"]], back=request.query_params.get("from"))
+                  reasons=relationships.END_REASONS[p["kind"]], back=_int(request.query_params.get("from")))
 
 
 @router.post("/partnerships/{pid}/end")
@@ -182,7 +182,7 @@ async def end_save(request: Request, pid: int, conn=Depends(get_db)):
 def edit_form(request: Request, pid: int, conn=Depends(get_db)):
     p = _partnership_or_404(conn, pid)
     return render(request, "partner_edit.html", pa=p, KINDS=relationships.KINDS,
-                  reasons=relationships.END_REASONS[p["kind"]], back=request.query_params.get("from"))
+                  reasons=relationships.END_REASONS[p["kind"]], back=_int(request.query_params.get("from")))
 
 
 @router.post("/partnerships/{pid}/edit")
