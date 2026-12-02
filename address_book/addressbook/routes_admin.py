@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from . import audit, backup, ha, history, labels, posting
 from .db import get_settings, set_setting, transaction
@@ -172,6 +172,14 @@ def posting_fetch(request: Request, conn=Depends(get_db)):
     status = posting.fetch_posting_dates(conn, notify=False)
     posting.fetch_bank_holidays(conn)
     return redirect(request, "/settings", status)
+
+
+@router.post("/settings/posting-dates/check")
+def posting_check(request: Request, conn=Depends(get_db)):
+    """The same check, run by the page in the background (no form submit or redirect)."""
+    status = posting.fetch_posting_dates(conn, notify=False)
+    posting.fetch_bank_holidays(conn)
+    return JSONResponse({"status": status})
 
 
 @router.post("/settings/posting-dates")

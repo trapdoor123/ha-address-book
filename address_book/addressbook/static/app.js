@@ -309,3 +309,38 @@ document.addEventListener("click", function (e) {
   const field = document.querySelector(b.getAttribute("data-fill"));
   if (field) { field.value = b.getAttribute("data-value"); field.focus(); }
 });
+
+// Some browsers and the Home Assistant app have trouble with forms that send nothing,
+// so every POST form carries at least one field.
+document.querySelectorAll('form[method="post"]').forEach(function (form) {
+  if (!form.querySelector("[name]")) {
+    const field = document.createElement("input");
+    field.type = "hidden"; field.name = "_"; field.value = "1";
+    form.appendChild(field);
+  }
+});
+
+// Forms with data-async run in the background and show the result in place, then reload.
+document.querySelectorAll("form[data-async]").forEach(function (form) {
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const button = form.querySelector("button");
+    const status = form.querySelector("[data-async-status]");
+    function say(text) { if (status) { status.textContent = text; status.hidden = false; } }
+    if (button) button.disabled = true;
+    say(form.getAttribute("data-async-wait") || "Working…");
+    try {
+      const res = await fetch(form.getAttribute("data-async"), {
+        method: "POST", credentials: "same-origin", body: new URLSearchParams(new FormData(form)),
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      say(data.status || "Done.");
+      setTimeout(function () { window.location.reload(); }, 2500);
+    } catch (err) {
+      say("That didn't work (" + err.message + "). Try again in a moment; if it keeps happening, the Address Book log will say why.");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+});
