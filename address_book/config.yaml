@@ -1,5 +1,5 @@
 name: Address Book
-version: "0.1.13"
+version: "0.1.14"
 slug: address_book
 description: Friends and family addresses, Christmas cards, birthdays and address labels
 url: https://github.com/trapdoor123/ha-address-book
