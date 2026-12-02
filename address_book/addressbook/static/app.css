@@ -205,3 +205,4 @@ details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .combo-list li.none { color: var(--muted); cursor: default; background: none; }
 .combo-toggle, .combo-toggle:hover, .combo-toggle:active, .combo-toggle:focus {
   background: none; box-shadow: none; outline: none; -webkit-tap-highlight-color: transparent; }
+@media (max-width: 360px) { .tabs a { font-size: .68rem; letter-spacing: -.01em; } }

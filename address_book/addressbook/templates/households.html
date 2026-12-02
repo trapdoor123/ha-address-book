@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import household_badges %}
-{% block title %}People · Address Book{% endblock %}
+{% block title %}Households · Address Book{% endblock %}
 {% block content %}
 <div data-live-list>
 {% set q = params.get('q', '') %}
 <div class="between">
-  <h1>{% if params.get('attention') %}Needs attention{% elif params.get('archived') %}Archived{% else %}People{% endif %} <small class="muted">{{ rows | length }}</small></h1>
+  <h1>{% if params.get('attention') %}Needs attention{% elif params.get('archived') %}Archived{% else %}Households{% endif %} <small class="muted">{{ rows | length }}</small></h1>
   <a class="btn small primary" href="{{ base }}/households/new">＋ Add</a>
 </div>
 <div class="chips">

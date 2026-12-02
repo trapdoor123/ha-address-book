@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}Address Book{% endblock %}</title>
-<link rel="stylesheet" href="{{ base }}/static/app.css?v=5">
+<link rel="stylesheet" href="{{ base }}/static/app.css?v=6">
 </head>
 <body data-base="{{ base }}">
 {% set p = request.url.path %}
@@ -20,7 +20,7 @@
 </main>
 <nav class="tabs" aria-label="Main">
   <a href="{{ base }}/" class="{{ 'on' if p == '/' }}"><span>🏠</span>Home</a>
-  <a href="{{ base }}/households" class="{{ 'on' if p.startswith('/households') or p.startswith('/members') }}"><span>👪</span>People</a>
+  <a href="{{ base }}/households" class="{{ 'on' if p.startswith('/households') or p.startswith('/members') }}"><span>🏘️</span>Households</a>
   <a href="{{ base }}/christmas" class="{{ 'on' if p.startswith('/christmas') }}"><span>🎄</span>Christmas</a>
   <a href="{{ base }}/birthdays" class="{{ 'on' if p.startswith('/birthdays') }}"><span>🎂</span>Birthdays</a>
   <a href="{{ base }}/more" class="{{ 'on' if p.startswith(('/more', '/labels', '/import', '/history', '/bin', '/settings')) }}"><span>☰</span>More</a>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11
+
+- The **People** tab is now called **Households** (🏘️), because that's what it lists. Its page title and the "‹ Households" back link match
+
 ## 0.1.10
 
 - **Birthday import:** for someone whose household isn't in the address book yet, choose **New household for …**. It makes a placeholder household with just that person and their birthday, to fill in later. Needs attention reminds you to add the address, and the household isn't put on the Christmas list until you say so
