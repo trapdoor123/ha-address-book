@@ -296,7 +296,11 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
     together: from whichever record has a birthday, or as chosen when both do
     and they disagree (birthday_from = "keep" or "drop").
     """
+    if keep_id == drop_id:
+        return
     keep, drop = get_member(conn, keep_id), get_member(conn, drop_id)
+    if keep is None or drop is None or keep["deleted_at"] or drop["deleted_at"]:
+        return
     changes: dict = {}
     if drop["bday_day"] and (not keep["bday_day"] or birthday_from == "drop"):
         changes.update({f: drop[f] for f in BIRTHDAY_FIELDS})
@@ -309,16 +313,63 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
         changes["notes"] = _append_note(keep["notes"], drop["notes"].strip())
     if changes:
         audit.update(conn, batch, "members", keep_id, changes)
+
+    # Carry across partnerships, name history, birthday card logs and member mailings.
+    existing_partners = {
+        (r["member_b"] if r["member_a"] == keep_id else r["member_a"])
+        for r in conn.execute(
+            "SELECT member_a, member_b FROM partnerships WHERE deleted_at IS NULL AND (member_a=? OR member_b=?)",
+            (keep_id, keep_id),
+        )
+    }
+    for p in conn.execute(
+        "SELECT id, member_a, member_b FROM partnerships WHERE deleted_at IS NULL AND (member_a=? OR member_b=?)",
+        (drop_id, drop_id),
+    ).fetchall():
+        other = p["member_b"] if p["member_a"] == drop_id else p["member_a"]
+        if other == keep_id or other in existing_partners:
+            audit.soft_delete(conn, batch, "partnerships", p["id"])
+        else:
+            col = "member_a" if p["member_a"] == drop_id else "member_b"
+            audit.update(conn, batch, "partnerships", p["id"], {col: keep_id})
+            existing_partners.add(other)
+    for row in conn.execute(
+        "SELECT id FROM name_history WHERE member_id=? AND deleted_at IS NULL", (drop_id,)
+    ).fetchall():
+        audit.update(conn, batch, "name_history", row["id"], {"member_id": keep_id})
+    kept_years = {
+        r["year"]
+        for r in conn.execute(
+            "SELECT year FROM birthday_cards WHERE member_id=? AND deleted_at IS NULL", (keep_id,)
+        )
+    }
+    for row in conn.execute(
+        "SELECT id, year FROM birthday_cards WHERE member_id=? AND deleted_at IS NULL", (drop_id,)
+    ).fetchall():
+        if row["year"] in kept_years:
+            audit.soft_delete(conn, batch, "birthday_cards", row["id"])
+        else:
+            audit.update(conn, batch, "birthday_cards", row["id"], {"member_id": keep_id})
+            kept_years.add(row["year"])
+    for row in conn.execute(
+        "SELECT id FROM mailing_recipients WHERE member_id=? AND deleted_at IS NULL", (drop_id,)
+    ).fetchall():
+        audit.update(conn, batch, "mailing_recipients", row["id"], {"member_id": keep_id})
+
     audit.soft_delete(conn, batch, "members", drop_id)
 
 
 def add_tag(conn, batch: int, hid: int, tag: str) -> None:
     h = conn.execute("SELECT tags FROM households WHERE id=?", (hid,)).fetchone()
+    if h is None:
+        return
     audit.update(conn, batch, "households", hid, {"tags": tags_text(tags_list(h["tags"]) + [tag])})
 
 
 def remove_tag(conn, batch: int, hid: int, tag: str) -> None:
     h = conn.execute("SELECT tags FROM households WHERE id=?", (hid,)).fetchone()
+    if h is None:
+        return
     keep = [t for t in tags_list(h["tags"]) if t.lower() != tag.lower()]
     audit.update(conn, batch, "households", hid, {"tags": tags_text(keep)})
 

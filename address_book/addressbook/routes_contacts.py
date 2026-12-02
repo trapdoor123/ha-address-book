@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from . import addresses, audit, birthdays, christmas, history, matching, quality, relationships, repo
 from .db import get_settings, transaction
 from .textutil import (display_name_for, envelope_names_unknown, greeting_names, join_names,
-                       missing_titles, suggest_label_names)
+                       missing_titles, suggest_label_names, validate_date_parts, validate_iso_date)
 from .web import current_user, get_db, redirect, render
 
 router = APIRouter()
@@ -31,7 +31,8 @@ def _household_fields(form) -> dict:
               ("display_name", "label_name", "surname", "phone", "email", "notes")}
     fields["tags"] = repo.tags_text(repo.tags_list(form.get("tags") or ""))
     fields["xmas_on_list"] = 1 if form.get("xmas_on_list") else 0
-    fields["xmas_method"] = form.get("xmas_method") or None
+    method = form.get("xmas_method")
+    fields["xmas_method"] = method if method in ("post", "hand") else None
     if not fields["display_name"]:
         fields["display_name"] = fields["surname"] or fields["label_name"] or "Unnamed household"
     return fields
@@ -49,25 +50,38 @@ async def address_split(request: Request):
 
 
 def _member_fields(form) -> dict:
-    kind = form.get("kind") or "person"
-    m = {
+    kind = form.get("kind")
+    if kind not in ("person", "pet"):
+        kind = "person"
+    status = form.get("status")
+    if status not in repo.STATUSES:
+        status = "current"
+    greeting = form.get("greeting")
+    if greeting not in repo.GREETINGS:
+        greeting = "none" if kind == "pet" else "post"
+    day, month, year = validate_date_parts(
+        _int_or_none(form.get("bday_day")),
+        _int_or_none(form.get("bday_month")),
+        _int_or_none(form.get("bday_year")),
+    )
+    lead = _int_or_none(form.get("lead_days"))
+    if lead is not None:
+        lead = max(0, min(365, lead))
+    return {
         "kind": kind,
         "title": (form.get("title") or "").strip(),
         "first_name": (form.get("first_name") or "").strip(),
         "surname": (form.get("surname") or "").strip(),
         "species": (form.get("species") or "").strip() if kind == "pet" else "",
-        "status": form.get("status") or "current",
-        "bday_day": _int_or_none(form.get("bday_day")),
-        "bday_month": _int_or_none(form.get("bday_month")),
-        "bday_year": _int_or_none(form.get("bday_year")),
-        "greeting": form.get("greeting") or ("none" if kind == "pet" else "post"),
+        "status": status,
+        "bday_day": day,
+        "bday_month": month,
+        "bday_year": year,
+        "greeting": greeting,
         "remind": 1 if form.get("remind") else 0,
-        "lead_days": _int_or_none(form.get("lead_days")),
+        "lead_days": lead,
         "notes": (form.get("notes") or "").strip(),
     }
-    if not (m["bday_day"] and m["bday_month"]):
-        m["bday_day"] = m["bday_month"] = None
-    return m
 
 
 def _household_or_404(conn, hid: int) -> dict:
@@ -176,9 +190,13 @@ def household_move_form(request: Request, hid: int, conn=Depends(get_db)):
 async def household_move(request: Request, hid: int, conn=Depends(get_db)):
     h = _household_or_404(conn, hid)
     form = await request.form()
+    addr = _address_fields(form)
+    if not any(addr.values()):
+        return redirect(request, f"/households/{hid}/move", "Enter the new address first")
+    moved_on = validate_iso_date(form.get("moved_on")) or None
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"{h['display_name']} moved house")
-        repo.move_household(conn, batch, hid, _address_fields(form), form.get("moved_on") or None)
+        repo.move_household(conn, batch, hid, addr, moved_on)
     return redirect(request, f"/households/{hid}", "New address saved. The old one is kept under previous addresses.")
 
 
@@ -311,10 +329,12 @@ def member_edit(request: Request, mid: int, conn=Depends(get_db)):
 @router.post("/members/{mid}/edit")
 async def member_update(request: Request, mid: int, conn=Depends(get_db)):
     m = repo.get_member(conn, mid)
-    if m is None:
+    if m is None or m["deleted_at"]:
         raise HTTPException(404)
     form = await request.form()
     values = _member_fields(form)
+    if not values["first_name"]:
+        return redirect(request, f"/members/{mid}/edit", "Please enter a name")
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Edited {repo.member_name(m)}")
         changed = repo.update_member(conn, batch, mid, values)
@@ -353,11 +373,12 @@ async def member_split(request: Request, mid: int, conn=Depends(get_db)):
     label = (form.get("label_name") or "").strip() or " ".join(
         p for p in (m["title"], m["first_name"], surname) if p)
     movers = [m] + [o for o in h["members"] if o["id"] in also]
+    xmas_method = form.get("xmas_method")
     fields = {
         "label_name": label, "surname": surname,
         "display_name": display_name_for(surname, [{**x, "status": "current"} for x in movers], label),
         "xmas_on_list": 1 if form.get("xmas_on_list") else 0,
-        "xmas_method": form.get("xmas_method") or "post",
+        "xmas_method": xmas_method if xmas_method in ("post", "hand") else "post",
         "person_surname": surname,
     }
     with transaction(conn):
@@ -447,10 +468,11 @@ async def elsewhere_save(request: Request, hid: int, oid: int, conn=Depends(get_
 @router.post("/members/{mid}/delete")
 def member_delete(request: Request, mid: int, conn=Depends(get_db)):
     m = repo.get_member(conn, mid)
-    if m is None:
+    if m is None or m["deleted_at"]:
         raise HTTPException(404)
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Removed {repo.member_name(m)}")
         audit.soft_delete(conn, batch, "members", mid)
+        audit.discard_if_empty(conn, batch)
     return redirect(request, f"/households/{m['household_id']}?suggest=1",
                     f"Removed {m['first_name']} (it's in the Bin if that was a mistake)")

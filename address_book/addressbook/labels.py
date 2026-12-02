@@ -20,7 +20,7 @@ MAX_SIZE, MIN_SIZE = 12.0, 7.0
 
 
 def per_sheet(layout: str) -> int:
-    lay = LAYOUTS[layout]
+    lay = LAYOUTS.get(layout, LAYOUTS["avery_j8163"])
     return lay["cols"] * lay["rows"]
 
 
@@ -36,9 +36,12 @@ def fit(lines: list[str], width_mm: float, height_mm: float) -> tuple[float, lis
     max_lines = max(1, int(height // (size * 1.18)))
     out = []
     for line in lines[:max_lines]:
+        if stringWidth(line, FONT, size) <= width:
+            out.append(line)
+            continue
         while line and stringWidth(line + "…", FONT, size) > width:
             line = line[:-1]
-        out.append(line if stringWidth(line, FONT, size) <= width else line + "…")
+        out.append((line + "…") if line else "")
     return size, out
 
 
@@ -50,7 +53,7 @@ def _safe(text: str) -> str:
 def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
            offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False) -> bytes:
     """Render label text blocks onto sheets. `start` is the 1-based first label position."""
-    lay = LAYOUTS[layout]
+    lay = LAYOUTS.get(layout, LAYOUTS["avery_j8163"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(lay["page_w"] * mm, lay["page_h"] * mm))
     c.setTitle("Address labels")

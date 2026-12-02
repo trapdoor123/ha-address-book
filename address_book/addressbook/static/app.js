@@ -8,13 +8,16 @@
     const btn = form.querySelector("button");
     btn.disabled = true;
     try {
-      const res = await fetch(form.action, { method: "POST", headers: { Accept: "application/json" },
+      const res = await fetch(form.action, { method: "POST", credentials: "same-origin",
+                                             headers: { Accept: "application/json" },
                                              body: new URLSearchParams(new FormData(form)) });
       if (!res.ok) throw new Error(res.status);
       const data = await res.json();
       btn.classList.toggle("on", !!data.value);
+      const bday = form.closest(".bday");
+      if (bday) bday.classList.toggle("sent", !!data.value);
       if (data.written) {
-        const w = form.closest(".recipient").querySelector("[data-field=written] button");
+        const w = form.closest(".recipient")?.querySelector("[data-field=written] button");
         if (w) w.classList.add("on");
       }
     } catch (err) {
@@ -206,6 +209,13 @@
         const fresh = doc.querySelector("[data-live-list]");
         if (fresh) {
           list.innerHTML = fresh.innerHTML;
+          list.querySelectorAll('form[method="post" i]').forEach(function (form) {
+            if (!form.querySelector("[name]")) {
+              const field = document.createElement("input");
+              field.type = "hidden"; field.name = "_"; field.value = "1";
+              form.appendChild(field);
+            }
+          });
           history.replaceState(null, "", url.toString());
         }
       } catch (err) { /* Enter still searches the old way */ }

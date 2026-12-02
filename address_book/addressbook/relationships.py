@@ -23,9 +23,10 @@ MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June", "July
 
 def date_text(day, month, year) -> str:
     parts = []
-    if day and month:
+    valid_month = isinstance(month, int) and 1 <= month <= 12
+    if day and valid_month:
         parts.append(f"{day} {MONTH_NAMES[month]}")
-    elif month:
+    elif valid_month:
         parts.append(MONTH_NAMES[month])
     if year:
         parts.append(str(year))
@@ -233,7 +234,10 @@ def upcoming_anniversaries(conn, today: date, days: int) -> list[dict]:
             continue
         if "deceased" in (a["status"], b["status"]):
             continue
-        nxt = next_occurrence(p["start_day"], p["start_month"], today)
+        try:
+            nxt = next_occurrence(p["start_day"], p["start_month"], today)
+        except ValueError:
+            continue
         until = (nxt - today).days
         if until > days:
             continue
@@ -261,7 +265,7 @@ def member_extras(conn, members: list[dict]) -> dict[int, dict]:
         if link:
             p = repo.get_member(conn, link["partner_id"])
             if p and not p["deleted_at"]:
-                e.update(partner=p, kind=link["kind"], word=PARTNER_WORD[link["kind"]],
+                e.update(partner=p, kind=link["kind"], word=PARTNER_WORD.get(link["kind"], link["kind"]),
                          partner_here=p["household_id"] == m["household_id"])
         before = maiden_name(conn, m["id"], m["surname"])
         if before:

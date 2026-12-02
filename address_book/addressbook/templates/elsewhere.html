@@ -20,7 +20,7 @@
 {% set m, t = p.member, p.twin %}
 {% set pick = (not only) or only == m.id %}
 <fieldset>
-  <legend>{{ m | member_name }}{% if m.status != 'current' %} <small class="muted">({{ STATUSES[m.status] | lower }})</small>{% endif %}</legend>
+  <legend>{{ m | member_name }}{% if m.status != 'current' %} <small class="muted">({{ STATUSES.get(m.status, m.status) | lower }})</small>{% endif %}</legend>
   <p class="muted" style="margin-top:0"><small>
     {% if t %}Also listed there as {{ t | member_name }}.{% elif p.how == 'name' %}The envelope name there, “{{ other.label_name }}”, mentions {{ m.first_name }}.{% else %}The envelope name there, “{{ other.label_name }}”, could be {{ m.first_name }} (same initial and surname).{% endif %}
     {% if m.bday_day %} Birthday here: {{ m | birthday_text }}.{% endif %}

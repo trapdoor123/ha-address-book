@@ -167,7 +167,7 @@ def test_split_one_line_addresses():
     assert short("Flat 2, 10 High St, Headingley, Leeds LS6 3AA, United Kingdom") == {
         "line1": "Flat 2", "line2": "10 High St", "line3": "Headingley", "town": "Leeds", "postcode": "LS6 3AA"}
     assert short("1 Church Lane, Fakenham, Norfolk NR21 0AA, UK") == {
-        "line1": "1 Church Lane", "town": "Fakenham", "county": "Norfolk", "postcode": "NR21 0AA"} or True
+        "line1": "1 Church Lane", "town": "Fakenham", "county": "Norfolk", "postcode": "NR21 0AA"}
     assert short("301 Front St W, Toronto, ON M5V 2T6, Canada")["county"] == "ON"
     assert short("Bennelong Point, Sydney NSW 2000, Australia")["town"] == "Sydney"
     assert short("Rue des Champs 12, 8117 Bridel, Luxembourg") == {

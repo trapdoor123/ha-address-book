@@ -519,9 +519,21 @@ def test_posting_check_in_background(client, conn, monkeypatch):
     import httpx
     from addressbook import posting
 
-    def refuse(*a, **k):
-        raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution\nmore detail")
-    monkeypatch.setattr(posting.httpx.Client, "get", refuse)
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url, **k):
+            raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution\nmore detail")
+
+    monkeypatch.setattr(posting.httpx, "Client", FakeClient)
+    monkeypatch.setattr(posting, "fetch_bank_holidays", lambda c: None)
     r = client.post("/settings/posting-dates/check", data={"check": "1"})
     assert r.status_code == 200
     assert r.json()["status"] == "Couldn't read Royal Mail's page: couldn't reach the site. Previous dates kept."
@@ -536,12 +548,24 @@ def test_royal_mail_second_page_and_browser_headers(client, conn, monkeypatch):
     from test_units import ROYAL_MAIL_SAMPLE
     seen = []
 
-    def get(self, url, **k):
-        seen.append((url, self.headers.get("user-agent", "")))
-        if url == posting.ROYAL_MAIL_URLS[0]:
-            return httpx.Response(403, request=httpx.Request("GET", url))
-        return httpx.Response(200, text=ROYAL_MAIL_SAMPLE, request=httpx.Request("GET", url))
-    monkeypatch.setattr(posting.httpx.Client, "get", get)
+    class FakeClient:
+        def __init__(self, *a, headers=None, **k):
+            self.headers = {k.lower(): v for k, v in (headers or {}).items()}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url, **k):
+            seen.append((url, self.headers.get("user-agent", "")))
+            if url == posting.ROYAL_MAIL_URLS[0]:
+                return httpx.Response(403, request=httpx.Request("GET", url))
+            return httpx.Response(200, text=ROYAL_MAIL_SAMPLE, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(posting.httpx, "Client", FakeClient)
+    monkeypatch.setattr(posting, "fetch_bank_holidays", lambda c: None)
     r = client.post("/settings/posting-dates/check", data={"check": "1"})
     assert r.json()["status"].startswith("Read ") and len(seen) == 2
     assert all("Chrome/" in ua for _, ua in seen)

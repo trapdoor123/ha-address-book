@@ -1,6 +1,7 @@
 """History and undo, the Bin, settings, exports and backups."""
 from __future__ import annotations
 
+import math
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -8,7 +9,8 @@ from fastapi.responses import JSONResponse, Response
 
 from . import audit, backup, ha, history, labels, posting
 from .db import get_settings, set_setting, transaction
-from .web import current_user, get_db, redirect, render
+from .textutil import validate_iso_date
+from .web import current_user, get_db, read_upload, redirect, render, safe_redirect_path
 
 router = APIRouter()
 PAGE = 30
@@ -22,7 +24,7 @@ def more(request: Request):
 # ------------------------------------------------------------------ history
 @router.get("/history")
 def history_view(request: Request, conn=Depends(get_db)):
-    page = max(1, int(request.query_params.get("page", "1")))
+    page = max(1, _int(request.query_params.get("page"), 1))
     who = request.query_params.get("user", "")
     sql, args = "SELECT * FROM batches", []
     if who:
@@ -38,7 +40,7 @@ def history_view(request: Request, conn=Depends(get_db)):
 
 
 def _back(request: Request, form) -> str:
-    return form.get("back") or "/history"
+    return safe_redirect_path(form.get("back"), "/history")
 
 
 @router.post("/undo/batch/{batch_id}")
@@ -48,6 +50,8 @@ async def undo_batch(request: Request, batch_id: int, conn=Depends(get_db)):
     try:
         with transaction(conn):
             audit.undo_batch(conn, current_user(request), batch_id, force)
+    except KeyError:
+        raise HTTPException(404, "Change not found")
     except audit.UndoConflict as exc:
         return render(request, "undo_conflict.html", conflicts=exc.conflicts,
                       action=f"/undo/batch/{batch_id}", back=_back(request, form))
@@ -61,6 +65,8 @@ async def undo_revision(request: Request, rev_id: int, conn=Depends(get_db)):
     try:
         with transaction(conn):
             audit.undo_revision(conn, current_user(request), rev_id, force)
+    except KeyError:
+        raise HTTPException(404, "Change not found")
     except audit.UndoConflict as exc:
         return render(request, "undo_conflict.html", conflicts=exc.conflicts,
                       action=f"/undo/revision/{rev_id}", back=_back(request, form))
@@ -83,9 +89,10 @@ def bin_restore(request: Request, table: str, entity_id: int, conn=Depends(get_d
     if table not in ("households", "members"):
         raise HTTPException(400)
     with transaction(conn):
-        batch = audit.start_batch(conn, current_user(request), f"Restored from the Bin")
-        audit.restore(conn, batch, table, entity_id)
-    return redirect(request, "/bin", "Restored")
+        batch = audit.start_batch(conn, current_user(request), "Restored from the Bin")
+        restored = audit.restore(conn, batch, table, entity_id)
+        audit.discard_if_empty(conn, batch)
+    return redirect(request, "/bin", "Restored" if restored else "Nothing to restore")
 
 
 @router.post("/bin/empty")
@@ -98,8 +105,10 @@ def bin_empty(request: Request, conn=Depends(get_db)):
             conn.execute("UPDATE members SET deleted_at=COALESCE(deleted_at, ?) WHERE household_id=?",
                          (audit.now_iso(), hid))
             conn.execute("DELETE FROM addresses WHERE household_id=?", (hid,))
-            conn.execute("DELETE FROM households WHERE id=?", (hid,))
-        conn.execute("DELETE FROM mailing_recipients WHERE deleted_at IS NOT NULL")
+        conn.execute("DELETE FROM quality_acks WHERE deleted_at IS NOT NULL")
+        conn.execute("DELETE FROM mailing_recipients WHERE deleted_at IS NOT NULL"
+                     " OR mailing_id IN (SELECT id FROM mailings WHERE deleted_at IS NOT NULL)")
+        conn.execute("DELETE FROM mailings WHERE deleted_at IS NOT NULL")
         conn.execute("UPDATE mailing_recipients SET member_id=NULL WHERE member_id IN"
                      " (SELECT id FROM members WHERE deleted_at IS NOT NULL)")
         gone = "(SELECT id FROM members WHERE deleted_at IS NOT NULL)"
@@ -108,6 +117,8 @@ def bin_empty(request: Request, conn=Depends(get_db)):
         conn.execute(f"DELETE FROM partnerships WHERE deleted_at IS NOT NULL OR member_a IN {gone} OR member_b IN {gone}")
         conn.execute("DELETE FROM members WHERE deleted_at IS NOT NULL")
         conn.execute("DELETE FROM addresses WHERE deleted_at IS NOT NULL")
+        for hid in dead:
+            conn.execute("DELETE FROM households WHERE id=?", (hid,))
     return redirect(request, "/bin", f"Bin emptied ({len(dead)} households removed for good)")
 
 
@@ -119,18 +130,26 @@ def settings_view(request: Request, conn=Depends(get_db)):
                   dates=posting.get_dates(conn, year), layouts=labels.LAYOUTS, ha_available=ha.available())
 
 
-def _float(v, default=0.0) -> float:
+def _float(v, default=0.0, lo: float = -50.0, hi: float = 50.0) -> float:
     try:
-        return round(float(v), 1)
+        val = float(v)
+        if not math.isfinite(val):
+            return default
+        return round(max(lo, min(hi, val)), 1)
     except (TypeError, ValueError):
         return default
 
 
-def _int(v, default) -> int:
+def _int(v, default, lo: int | None = None, hi: int | None = None) -> int:
     try:
-        return int(v)
+        val = int(v)
     except (TypeError, ValueError):
         return default
+    if lo is not None:
+        val = max(lo, val)
+    if hi is not None:
+        val = min(hi, val)
+    return val
 
 
 @router.post("/settings")
@@ -138,26 +157,38 @@ async def settings_save(request: Request, conn=Depends(get_db)):
     form = await request.form()
     s = get_settings(conn)
     section = form.get("section")
+    invalid_targets: list[str] = []
     with transaction(conn):
         if section == "labels":
-            set_setting(conn, "label_offset_x", _float(form.get("label_offset_x")))
-            set_setting(conn, "label_offset_y", _float(form.get("label_offset_y")))
+            set_setting(conn, "label_offset_x", _float(form.get("label_offset_x"), s["label_offset_x"]))
+            set_setting(conn, "label_offset_y", _float(form.get("label_offset_y"), s["label_offset_y"]))
             set_setting(conn, "print_county", bool(form.get("print_county")))
             if form.get("label_layout") in labels.LAYOUTS:
                 set_setting(conn, "label_layout", form.get("label_layout"))
             set_setting(conn, "our_address", (form.get("our_address") or "").strip())
         elif section == "posting":
             set_setting(conn, "uk_class", "1st" if form.get("uk_class") == "1st" else "2nd")
-            set_setting(conn, "delivery_days_uk", _int(form.get("delivery_days_uk"), s["delivery_days_uk"]))
+            set_setting(conn, "delivery_days_uk", _int(form.get("delivery_days_uk"), s["delivery_days_uk"], 1, 30))
             set_setting(conn, "delivery_days_overseas",
-                        _int(form.get("delivery_days_overseas"), s["delivery_days_overseas"]))
-            set_setting(conn, "default_lead_days", _int(form.get("default_lead_days"), s["default_lead_days"]))
+                        _int(form.get("delivery_days_overseas"), s["delivery_days_overseas"], 1, 60))
+            set_setting(conn, "default_lead_days", _int(form.get("default_lead_days"), s["default_lead_days"], 0, 60))
             div = form.get("bank_holiday_division")
             if div in ("england-and-wales", "scotland", "northern-ireland"):
                 set_setting(conn, "bank_holiday_division", div)
         elif section == "notify":
-            targets = [t.strip().removeprefix("notify.") for t in (form.get("notify_targets") or "").split(",")]
-            set_setting(conn, "notify_targets", [t for t in targets if t])
+            valid = []
+            for raw in (form.get("notify_targets") or "").split(","):
+                t = raw.strip().removeprefix("notify.")
+                if not t:
+                    continue
+                if ha.valid_service_name(t):
+                    valid.append(t)
+                else:
+                    invalid_targets.append(t)
+            set_setting(conn, "notify_targets", valid)
+    if invalid_targets:
+        return redirect(request, "/settings",
+                        "Settings saved (ignored invalid notify service name(s); use lowercase letters, digits and underscores)")
     return redirect(request, "/settings", "Settings saved")
 
 
@@ -186,16 +217,29 @@ def posting_check(request: Request, conn=Depends(get_db)):
 @router.post("/settings/posting-dates")
 async def posting_save(request: Request, conn=Depends(get_db)):
     form = await request.form()
-    year = int(form.get("year") or date.today().year)
+    year = _int(form.get("year"), date.today().year, 1900, 2100)
+    bad = 0
     for d in posting.get_dates(conn, year):
         new = form.get(f"date_{d['id']}")
         if new is not None and new != d["date"]:
-            posting.set_manual(conn, year, d["kind"], d["key"], d["label"], new or None)
+            if not new.strip():
+                posting.set_manual(conn, year, d["kind"], d["key"], d["label"], None)
+            else:
+                iso = validate_iso_date(new)
+                if iso:
+                    posting.set_manual(conn, year, d["kind"], d["key"], d["label"], iso)
+                else:
+                    bad += 1
     dest, new_date = (form.get("new_destination") or "").strip(), form.get("new_date")
     if dest and new_date:
-        kind = "inland" if dest.lower() in ("2nd", "1st") else "international"
-        posting.set_manual(conn, year, kind, dest, dest, new_date)
-    return redirect(request, "/settings", "Posting dates saved")
+        iso = validate_iso_date(new_date)
+        if iso:
+            kind = "inland" if dest.lower() in ("2nd", "1st") else "international"
+            posting.set_manual(conn, year, kind, dest, dest, iso)
+        else:
+            bad += 1
+    msg = "Posting dates saved (ignored invalid date)" if bad else "Posting dates saved"
+    return redirect(request, "/settings", msg)
 
 
 # ----------------------------------------------------------------- exports
@@ -226,8 +270,11 @@ async def restore(request: Request, conn=Depends(get_db)):
     upload = form.get("file")
     if upload is None or not getattr(upload, "filename", ""):
         return redirect(request, "/settings", "Choose a backup file")
+    raw = await read_upload(upload)
+    if raw is None:
+        return redirect(request, "/settings", "That backup file is too big")
     try:
-        n = backup.restore_json(conn, (await upload.read()).decode("utf-8"))
+        n = backup.restore_json(conn, raw.decode("utf-8"))
     except Exception as exc:
         return redirect(request, "/settings", f"Restore failed, nothing changed: {exc}")
     return redirect(request, "/", f"Restored {n} records from the backup")

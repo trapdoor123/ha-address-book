@@ -57,10 +57,17 @@ def parse_task(content: str, due: date) -> dict:
         try:
             bd = date(due.year, month, day)
         except ValueError:
-            bd = date(due.year, month, 28)
-        if bd < due:
-            bd = date(due.year + 1, month, min(day, 28) if month == 2 and day == 29 else day)
-        lead = (bd - due).days
+            bd = date(due.year, 2, 28) if (month == 2 and day == 29) else None
+        if bd is not None:
+            if bd < due:
+                try:
+                    bd = date(due.year + 1, month, day)
+                except ValueError:
+                    bd = date(due.year + 1, 2, 28)
+            lead = (bd - due).days
+        else:
+            day = month = None
+            note.append("Invalid birthday date in the task")
     if name.lower() in ("mum", "dad", "mom"):
         note.append("Relationship word: pick the right person")
     return {"name": name.strip(), "day": day or "", "month": month or "", "year": year or "",
@@ -70,14 +77,16 @@ def parse_task(content: str, due: date) -> dict:
 
 def main(src: str, dst: str) -> None:
     rows = []
-    for line in open(src, encoding="utf-8"):
-        if not line.strip():
-            continue
-        due_s, content = line.rstrip("\n").split("\t", 1)
-        rows.append(parse_task(content, date.fromisoformat(due_s)))
+    with open(src, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            due_s, content = line.rstrip("\n").split("\t", 1)
+            rows.append(parse_task(content, date.fromisoformat(due_s)))
     rows.sort(key=lambda r: (r["month"] or 99, r["day"] or 99))
+    fieldnames = ["name", "day", "month", "year", "lead_days", "greeting", "note", "source_text"]
     with open(dst, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=fieldnames)
         w.writeheader()
         w.writerows(rows)
     print(f"Wrote {len(rows)} birthdays to {dst}")

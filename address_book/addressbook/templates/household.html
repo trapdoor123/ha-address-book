@@ -87,7 +87,7 @@
         <span class="avatar">{{ '🐾' if m.kind == 'pet' else (m.first_name[:1] | upper) }}</span>
         <span class="grow">
           {% set x = extras.get(m.id, {}) %}<b>{{ m | member_name(True) }}</b>{% if x.before %} <small class="muted">({{ x.before_word }} {{ x.before }})</small>{% endif %}{% if m.kind == 'pet' and m.species %} <small>({{ m.species }})</small>{% endif %}
-          {% if m.status != 'current' %}<span class="badge">{{ STATUSES[m.status] }}</span>{% endif %}<br>
+          {% if m.status != 'current' %}<span class="badge">{{ STATUSES.get(m.status, m.status) }}</span>{% endif %}<br>
           <small>{% set age = m | age_text %}{% if m.bday_day %}🎂 {{ m | birthday_text }}{% if age %} ({{ age }}){% endif %}{% if m.kind == 'person' %} · {{ GREETINGS.get(m.greeting, '') }}{% endif %}{% elif age %}🎂 Born {{ 'about ' if 'about' in age }}{{ m.bday_year }} ({{ age | replace('about ', '') }}){% elif m.kind == 'person' %}No birthday yet{% endif %}{% if x.partner %} · {{ '💍' if x.kind != 'partners' else '❤️' }} {{ x.word | capitalize }} {{ x.partner.first_name }}{% if not x.partner_here %} {{ x.partner.surname }}{% endif %}{% endif %}{% if m.notes %} · {{ m.notes }}{% endif %}</small>
         </span>
         <span class="muted">›</span>
