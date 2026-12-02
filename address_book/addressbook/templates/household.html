@@ -6,16 +6,28 @@
 <h1>{{ h.display_name }}</h1>
 <div style="margin:-6px 0 12px">{{ household_badges(h) }}</div>
 
-{% if suggestions %}
+{% if suggestions or untitled %}
 <div class="card suggest">
   <b>Update the envelope name?</b>
   <p>Currently: “{{ h.label_name or '(none)' }}”. The people in this household changed, so here are some suggestions.</p>
+  {% if envelope_unknown %}<p class="muted"><small>The people named on the envelope don't seem to be in Who lives here yet. Add them for better suggestions.</small></p>{% endif %}
   {% for s in suggestions %}
   <form method="post" action="{{ base }}/households/{{ h.id }}/label-name" class="inline">
     <input type="hidden" name="label_name" value="{{ s }}"><input type="hidden" name="refresh_display" value="1">
     <button class="btn small">{{ s }}</button>
   </form>
   {% endfor %}
+  {% if untitled %}
+  <form method="post" action="{{ base }}/households/{{ h.id }}/titles" class="titles-row">
+    <small class="muted">For a formal version (e.g. “Mr T {{ h.surname or 'Jones' }}”), add {{ 'a title' if untitled | length == 1 else 'titles' }}:</small>
+    {% for p in untitled %}
+    <label class="inline-field">{{ p.first_name }}
+      <select name="title_{{ p.id }}"><option value="">–</option>{% for t in ['Mr', 'Mrs', 'Ms', 'Miss', 'Mx', 'Dr', 'Rev', 'Prof'] %}<option>{{ t }}</option>{% endfor %}</select>
+    </label>
+    {% endfor %}
+    <button class="small">Show formal versions</button>
+  </form>
+  {% endif %}
   <form method="post" action="{{ base }}/households/{{ h.id }}/label-name" class="row" style="margin-top:8px">
     <input type="text" name="label_name" placeholder="Or type your own" aria-label="Envelope name">
     <button class="small">Use</button>

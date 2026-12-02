@@ -25,6 +25,8 @@
   <legend>Names</legend>
   <label for="label_name">Envelope name</label>
   <input id="label_name" name="label_name" type="text" value="{{ suggested }}">
+  {% if options | length > 1 %}<div class="chips wrap" style="margin-top:6px">{% for o in options %}<button type="button" class="chip" data-fill="#label_name" data-value="{{ o }}">{{ o }}</button>{% endfor %}</div>
+  <p class="muted" style="margin:4px 0 0"><small>Tap one to use it.{% if not m.title %} Give {{ m.first_name }} a title (Mr, Ms…) for a formal version.{% endif %} If someone goes with them, you can update the envelope name afterwards.</small></p>{% elif not m.title %}<p class="muted" style="margin:4px 0 0"><small>Give {{ m.first_name }} a title (Mr, Ms…) for a formal version like “Mr {{ m.first_name[:1] }} {{ m.surname }}”.</small></p>{% endif %}
   <label for="surname">{{ m.first_name }}'s surname <small class="muted">(change it if it's different now)</small></label>
   <input id="surname" name="surname" type="text" value="{{ m.surname }}">
   {% if others %}

@@ -420,31 +420,107 @@ def display_name_for(surname: str, members: list[dict], fallback: str = "") -> s
     return surname or names or fallback or "Unnamed household"
 
 
-def suggest_label_names(surname: str, members: list[dict], current_label: str = "") -> list[str]:
-    """Suggest envelope names from the people currently in a household."""
+def _initial(p: dict) -> str:
+    return (p.get("first_name") or "")[:1].upper()
+
+
+def _tidy_title(t: str) -> str:
+    t = (t or "").strip().rstrip(".")
+    return {"mr": "Mr", "mrs": "Mrs", "ms": "Ms", "miss": "Miss", "mx": "Mx", "dr": "Dr", "prof": "Prof",
+            "rev": "Rev", "revd": "Revd"}.get(t.lower(), t[:1].upper() + t[1:] if t else "")
+
+
+def titles_in(label: str) -> list[str]:
+    """Titles used in an envelope name, in order: 'Mr & Mrs P Jones' -> ['Mr', 'Mrs']."""
+    return [_tidy_title(w) for w in re.findall(r"[A-Za-z]+", label or "") if w.lower() in KNOWN_TITLES]
+
+
+def envelope_people(members: list[dict], couple_ids: set[int] | None = None) -> tuple[list[dict], list[dict]]:
+    """Who goes on the envelope (one or two people), and everyone else living there.
+
+    A recorded couple comes first; otherwise people with titles (most likely the
+    adults), otherwise the first two people listed.
+    """
     people = [m for m in members
               if m["kind"] == "person" and m.get("status", "current") == "current" and not m.get("deleted_at")]
+    if couple_ids:
+        couple = [p for p in people if p["id"] in couple_ids]
+        if len(couple) == 2:
+            return couple, [p for p in people if p not in couple]
+    if len(people) <= 2:
+        return people, []
+    titled = [p for p in people if p.get("title")]
+    lead = titled[:2] if titled else people[:2]
+    return lead, [p for p in people if p not in lead]
+
+
+def _fill_titles(lead: list[dict], current_label: str) -> list[str]:
+    """Each lead person's title, borrowing from the current envelope name where one is missing."""
+    titles = [_tidy_title(p.get("title") or "") for p in lead]
+    spare = titles_in(current_label)
+    for t in titles:
+        if t in spare:
+            spare.remove(t)
+    if len(lead) == 1 and not titles[0] and len(spare) == 1:
+        titles[0] = spare[0]
+    elif len(lead) == 2 and titles.count("") == 1 and len(spare) == 1:
+        titles[titles.index("")] = spare[0]
+    elif len(lead) == 2 and titles == ["", ""] and sorted(spare) == ["Mr", "Mrs"]:
+        # "Mr & Mrs P Jones": the Mr is the one whose initial is on the envelope.
+        initials = re.findall(r"\b([A-Z])\b", current_label or "")
+        for i, p in enumerate(lead):
+            if initials and _initial(p) == initials[0] and _initial(lead[1 - i]) != initials[0]:
+                titles[i], titles[1 - i] = "Mr", "Mrs"
+    return titles
+
+
+def suggest_label_names(surname: str, members: list[dict], current_label: str = "",
+                        couple_ids: set[int] | None = None) -> list[str]:
+    """A few envelope names for the people living in a household, formal first.
+
+    The formal version ("Mr T Jones", "Mr & Mrs T Jones") needs titles: the
+    people's own, or ones read from the current envelope name.
+    """
+    lead, others = envelope_people(members, couple_ids)
     out: list[str] = []
-    if len(people) == 1:
-        p = people[0]
+    family = bool(others)
+    if len(lead) == 1:
+        p = lead[0]
         sn = p.get("surname") or surname
-        if p.get("title"):
-            out.append(f"{p['title']} {p['first_name'][:1]} {sn}".strip())
-            out.append(f"{p['title']} {p['first_name']} {sn}".strip())
-        out.append(f"{p['first_name']} {sn}".strip())
-    elif len(people) == 2:
-        a, b = people
+        (t,) = _fill_titles(lead, current_label)
+        if t:
+            out.append(f"{t} {_initial(p)} {sn}" + (" & family" if family else ""))
+            out.append(f"{t} {p['first_name']} {sn}")
+        out.append(f"{p['first_name']} {sn}")
+        if family:
+            out.append(f"{p['first_name']} {sn} & family")
+    elif len(lead) == 2:
+        a, b = lead
         sa, sb = a.get("surname") or surname, b.get("surname") or surname
-        if sa == sb:
-            if a.get("title") and b.get("title"):
-                out.append(f"{a['title']} & {b['title']} {sa}")
+        ta, tb = _fill_titles(lead, current_label)
+        same = sa.lower() == sb.lower()
+        if ta and tb:
+            if same and {ta, tb} == {"Mr", "Mrs"}:
+                mr = a if ta == "Mr" else b
+                out.append(f"Mr & Mrs {_initial(mr)} {sa}" + (" & family" if family else ""))
+                if family:
+                    out.append(f"Mr & Mrs {_initial(mr)} {sa}")
+                if tb == "Mr":  # the usual order: "Mr B & Mrs G Lark"
+                    a, b, ta, tb = b, a, tb, ta
+            if same:
+                out.append(f"{ta} {_initial(a)} & {tb} {_initial(b)} {sa}")
+            else:
+                out.append(f"{ta} {_initial(a)} {sa} & {tb} {_initial(b)} {sb}")
+        if same:
             out.append(f"{a['first_name']} & {b['first_name']} {sa}")
         else:
             out.append(f"{a['first_name']} {sa} & {b['first_name']} {sb}")
-    elif len(people) >= 3:
-        if surname:
-            out.append(f"The {surname} Family")
-        out.append(f"{people[0]['first_name']} & {people[1]['first_name']} {surname}".strip() + " & family")
+        if family:
+            if same and sa:
+                out.append(f"The {sa} Family")
+            out.append(f"{a['first_name']} & {b['first_name']}{' ' + sa if same else ''} & family")
+    if not lead and surname:
+        out.append(f"The {surname} Family")
     seen, result = set(), []
     for s in out:
         s = re.sub(r"\s+", " ", s).strip()
@@ -452,3 +528,26 @@ def suggest_label_names(surname: str, members: list[dict], current_label: str = 
             seen.add(s.lower())
             result.append(s)
     return result
+
+
+def missing_titles(members: list[dict], current_label: str = "", couple_ids: set[int] | None = None) -> list[dict]:
+    """Envelope people with no title (even after borrowing from the envelope name), so no formal version."""
+    lead, _ = envelope_people(members, couple_ids)
+    titles = _fill_titles(lead, current_label) if lead else []
+    return [p for p, t in zip(lead, titles) if not t]
+
+
+def envelope_names_unknown(current_label: str, members: list[dict]) -> bool:
+    """True when the current envelope name seems to be about people who aren't listed as living
+    there (e.g. an imported 'Mr & Mrs P Jones' whose family list only has the children)."""
+    words = [w for w in re.findall(r"[A-Za-z]+", current_label or "") if w.lower() not in KNOWN_TITLES]
+    if len(words) < 2:
+        return False
+    names = {w.lower() for w in words[:-1]}  # the last word is the surname
+    people = [m for m in members if m["kind"] == "person" and m.get("status", "current") == "current"
+              and not m.get("deleted_at")]
+    if not people or not names:
+        return False
+    firsts = {(m.get("first_name") or "").lower() for m in people}
+    initials = {f[:1] for f in firsts if f}
+    return not any(n in firsts or (len(n) == 1 and n in initials) for n in names)

@@ -26,6 +26,15 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 
 Everything you do is recorded in **History** with your Home Assistant name, and any change can be undone. Each import counts as a single change, so you can undo all of it and import again.
 
+## Envelope names
+
+When the people in a household change (someone joins, moves out, marries or passes away), the household page offers a few envelope names to pick from. A formal version comes first, then less formal ones, e.g.:
+- "Mr & Mrs T Jones" and "Mr T & Mrs A Jones"
+- "Tom & Ann Jones"
+- "The Jones Family", or "Tom & Ann Jones & family" when there are children
+
+The formal versions need titles (Mr, Mrs, Ms…). If someone hasn't got one, the app borrows it from the current envelope name where it can. Otherwise it asks for titles right there. You can always type your own or keep the current one. Envelope names are always one line.
+
 ## When someone sets up home
 
 There are two ways to record someone leaving a household. Which one to use depends on where you send their card:
