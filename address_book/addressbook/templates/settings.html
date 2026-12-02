@@ -25,16 +25,15 @@
   {% if s.posting_dates_status %}<p><small>{{ s.posting_dates_status }}</small></p>{% endif %}
   <form method="post" action="{{ base }}/settings/posting-dates">
     <input type="hidden" name="year" value="{{ year }}">
-    <div class="table-wrap"><table>
-      <tr><th>Service / destination</th><th>Post by</th><th>Source</th></tr>
+    <div class="table-wrap"><table class="dates-table">
+      <tr><th>Service / destination</th><th>Post by</th></tr>
       {% for d in dates %}
-      <tr><td>{{ 'UK ' ~ d.key ~ ' Class' if d.key in ('1st', '2nd') else d.label }}<br><small class="muted">{{ 'UK' if d.kind == 'inland' else 'International' }}</small></td>
-        <td><input type="date" name="date_{{ d.id }}" value="{{ d.date }}"></td>
-        <td style="white-space:nowrap"><small class="muted">{{ {'royalmail': 'Royal Mail', 'bundled': 'Built in', 'manual': 'You'}[d.source] }}</small></td></tr>
+      <tr><td>{{ 'UK ' ~ d.key ~ ' Class' if d.key in ('1st', '2nd') else d.label }}<br><small class="muted">{{ 'UK' if d.kind == 'inland' else 'International' }} · {{ {'royalmail': 'from Royal Mail', 'bundled': 'built in', 'manual': 'set by you'}[d.source] }}</small></td>
+        <td><input type="date" name="date_{{ d.id }}" value="{{ d.date }}"></td></tr>
       {% else %}
-      <tr><td colspan="3" class="muted">No dates for {{ year }} yet.</td></tr>
+      <tr><td colspan="2" class="muted">No dates for {{ year }} yet.</td></tr>
       {% endfor %}
-      <tr><td><input type="text" name="new_destination" placeholder="Add a destination, e.g. Australia"></td><td><input type="date" name="new_date"></td><td></td></tr>
+      <tr><td><input type="text" name="new_destination" placeholder="Add a destination, e.g. Australia"></td><td><input type="date" name="new_date"></td></tr>
     </table></div>
     <div class="actions"><button class="primary">Save dates</button></div>
   </form>

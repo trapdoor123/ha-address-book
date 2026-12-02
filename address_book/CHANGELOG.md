@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16
+
+- **Posting dates table** fits on a phone without scrolling sideways. Where each date came from ("from Royal Mail", "built in", "set by you") now shows under its name
+- Dates read from Royal Mail are tidied: no ®/† marks, and Parcelforce rows (which only show product codes such as "express48") are left out. Tap **Check Royal Mail now** once more to tidy the dates you already have. Dates you've set yourself are never touched
+
 ## 0.1.15
 
 - **Royal Mail check:** the add-on now asks for the page the way a normal browser does (browser headers, HTTP/2), and tries Royal Mail's second "last posting dates" page if the first one refuses. Royal Mail may still block it; the built-in dates are used if so

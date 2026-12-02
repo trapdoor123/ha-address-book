@@ -212,3 +212,8 @@ def test_age_text():
     assert age_text({"bday_day": 1, "bday_month": 1, "bday_year": 2007, "notes": "born about 2007"}, today) == "about 19"
     assert age_text({"bday_day": 5, "bday_month": 6, "bday_year": 1940, "status": "deceased"}, today) == ""
     assert age_text({"bday_day": 5, "bday_month": 6}, today) == ""
+
+
+def test_royal_mail_label_tidying():
+    assert posting.clean_label("Royal Mail Tracked 48®†") == "Royal Mail Tracked 48"
+    assert posting._is_parcelforce("express48 express48large") and not posting._is_parcelforce("Special Delivery")
