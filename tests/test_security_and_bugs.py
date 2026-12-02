@@ -110,16 +110,22 @@ def test_csv_and_xlsx_formula_injection_neutralized(client, conn):
     import io
     import openpyxl
 
+    import zipfile
+
     client.post("/households/new", data={"label_name": "=CMD|' /C calc'!A0", "surname": "Evil",
-                                         "notes": "+SUM(A1:A2)"})
+                                         "notes": "+SUM(A1:A2)", "phone": "+44 7700 900123"})
     csv_text = client.get("/export/addresses.csv").text
     assert "'=CMD|' /C calc'!A0" in csv_text
     assert "'+SUM(A1:A2)" in csv_text
 
-    wb = openpyxl.load_workbook(io.BytesIO(client.get("/export/addresses.xlsx").content))
-    ws = wb.active
-    vals = [cell.value for row in ws.iter_rows() for cell in row]
-    assert "'=CMD|' /C calc'!A0" in vals
+    # Excel: formula-like text is stored as a plain string cell (never a formula), with no stray apostrophe
+    data = client.get("/export/addresses.xlsx").content
+    sheet_xml = zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml").decode()
+    assert "<f>" not in sheet_xml
+    wb = openpyxl.load_workbook(io.BytesIO(data))
+    cells = {cell.value: cell.data_type for row in wb.active.iter_rows() for cell in row if cell.value}
+    assert cells["=CMD|' /C calc'!A0"] == "s"
+    assert cells["+44 7700 900123"] == "s"
     wb.close()
 
 

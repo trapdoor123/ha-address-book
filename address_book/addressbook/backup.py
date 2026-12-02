@@ -56,7 +56,12 @@ def to_xlsx(conn) -> bytes:
     ws.title = "Addresses"
     ws.append(COLUMNS)
     for r in household_rows(conn):
-        ws.append([_safe_cell(v) for v in r])
+        ws.append(r)
+        # Store every text value as a plain string cell, so "=..." is never saved as a formula.
+        # Unlike CSV this needs no visible apostrophe, so phone numbers like "+44 ..." stay as typed.
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
     wb.save(buf)

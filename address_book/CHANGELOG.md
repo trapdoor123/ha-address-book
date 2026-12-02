@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.23
+
+Security and bug fixes from a full code review.
+
+- **Empty the Bin** no longer fails with an error when a binned household still has people, cards, Christmas entries or partnerships in it
+- **Merging two records for the same person** now carries across their partnerships, name changes, birthday card ticks and mailings, instead of leaving them on the removed record
+- **Undo** no longer reports a false "changed again" conflict for a change that edited the same thing twice (for example two people moving out of one household)
+- **Impossible dates** (31 February, month 13 and so on) are refused in people, partnerships, posting dates, house moves and the birthday CSV import, so they can't break Home, Birthdays or Christmas. 29 February birthdays still show on the 28th in other years
+- **Labels**: lines that fit are no longer shortened, and lines that don't now end with "…"
+- **Birthdays**: unticking a sent card turns the row back from green straight away
+- The "are you sure?" prompts on the Excel and birthday imports now actually appear
+- Australia and other countries typed in capitals now match Royal Mail's posting dates
+- Exports: CSV cells that a spreadsheet could run as a formula are made safe; Excel exports store them as plain text (phone numbers like +44 are unchanged)
+- Hardening: Home Assistant notification names, redirects, the ingress path, upload sizes, label counts, backup restores and page parameters are all checked before use
+
 ## 0.1.22
 
 - **Last posting dates** on Home and the Christmas page are now a tidy list instead of big coloured blocks: the date first, then the service or destination on one line (long country lists are shortened to "Belgium, France +5"; the full list shows on hover), then how many cards are still to go. Deadlines within 3 days get a red edge, passed ones are greyed

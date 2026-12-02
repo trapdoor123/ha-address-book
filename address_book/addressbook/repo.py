@@ -316,9 +316,9 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
 
     # Carry across partnerships, name history, birthday card logs and member mailings.
     existing_partners = {
-        (r["member_b"] if r["member_a"] == keep_id else r["member_a"])
+        (r["member_b"] if r["member_a"] == keep_id else r["member_a"]): r["id"]
         for r in conn.execute(
-            "SELECT member_a, member_b FROM partnerships WHERE deleted_at IS NULL AND (member_a=? OR member_b=?)",
+            "SELECT id, member_a, member_b FROM partnerships WHERE deleted_at IS NULL AND (member_a=? OR member_b=?)",
             (keep_id, keep_id),
         )
     }
@@ -328,11 +328,17 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
     ).fetchall():
         other = p["member_b"] if p["member_a"] == drop_id else p["member_a"]
         if other == keep_id or other in existing_partners:
+            # Same couple recorded twice: name changes linked to the duplicate follow the one we keep.
+            kept_pid = existing_partners.get(other)
+            if kept_pid:
+                for nh in conn.execute("SELECT id FROM name_history WHERE partnership_id=? AND deleted_at IS NULL",
+                                       (p["id"],)).fetchall():
+                    audit.update(conn, batch, "name_history", nh["id"], {"partnership_id": kept_pid})
             audit.soft_delete(conn, batch, "partnerships", p["id"])
         else:
             col = "member_a" if p["member_a"] == drop_id else "member_b"
             audit.update(conn, batch, "partnerships", p["id"], {col: keep_id})
-            existing_partners.add(other)
+            existing_partners[other] = p["id"]
     for row in conn.execute(
         "SELECT id FROM name_history WHERE member_id=? AND deleted_at IS NULL", (drop_id,)
     ).fetchall():
