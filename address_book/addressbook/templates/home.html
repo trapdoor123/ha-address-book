@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "_macros.html" import birthday_row with context %}
 {% if total == 0 %}
 <div class="card">
   <h1>Welcome 👋</h1>
@@ -24,9 +25,9 @@
   {% if xmas %}
     {% set s = xmas.summary %}
     <div class="progress"><i style="width: {{ (s.sent / s.total * 100) if s.total else 0 }}%"></i></div>
-    <p><b>{{ s.sent }}</b> of {{ s.total }} cards sent · {{ s.written }} written · {{ s.received }} received</p>
+    <p><b>{{ s.sent }}</b> of {{ s.total }} card{{ 's' if s.total != 1 }} sent · {{ s.written }} written · {{ s.received }} received</p>
     {% for d in xmas.deadlines %}
-      <div class="deadline {{ 'urgent' if d.days <= 3 }}"><span>{{ d.label }}: post by {{ d.date | nice_date }}</span><span>{{ d.unsent }} to go</span></div>
+      <div class="deadline {{ 'urgent' if d.days <= 3 }}"><span>{{ d.label }}: post by {{ d.date | nice_date }}</span><span class="nowrap">{{ d.unsent }} to go</span></div>
     {% endfor %}
   {% elif show_start %}
     <p>Not started yet. Starting copies everyone on your card list into this year's checklist.</p>
@@ -41,13 +42,7 @@
   {% if upcoming %}
   <ul class="list">
     {% for b in upcoming %}
-    <li class="row">
-      <div class="grow">
-        <b>{{ b.member | member_name }}</b>{% if b.turning %} <span class="badge">{{ b.turning }}</span>{% endif %}<br>
-        <small>{{ b.date | nice_date }} · {{ b.days | days_text }}{% if b.sent %} · ✓ card sent{% elif b.post_by %} · post by {{ b.post_by | nice_date }}{% endif %}</small>
-      </div>
-      {% if b.can_label and not b.sent %}<a class="btn small" href="{{ base }}/labels/prepare?items=m:{{ b.member.id }}">Label</a>{% endif %}
-    </li>
+    {{ birthday_row(b, '/') }}
     {% endfor %}
   </ul>
   {% else %}

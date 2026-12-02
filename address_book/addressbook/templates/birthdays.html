@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Birthdays · Address Book{% endblock %}
 {% block content %}
+{% from "_macros.html" import birthday_row with context %}
 <h1>🎂 Birthdays</h1>
 <div class="chips">
   {% for d in [30, 60, 90, 365] %}<a href="{{ base }}/birthdays?days={{ d }}" class="{{ 'on' if view == 'upcoming' and days == d }}">Next {{ d if d != 365 else 'year' }}{{ ' days' if d != 365 }}</a>{% endfor %}
@@ -24,19 +25,8 @@
   <div class="card" style="padding:4px 14px">
   {% if items %}
   <ul class="list">
-    {% for b in items %}{% set m = b.member %}
-    <li class="row bday {{ 'sent' if b.sent else b.urgency }}">
-      <div class="grow">
-        <a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m | member_name }}</b></a>{% if b.turning %} <span class="badge {{ 'red' if b.turning % 10 == 0 or b.turning == 18 or b.turning == 21 }}">Turns {{ b.turning }}</span>{% endif %}<br>
-        <small>{{ b.date | nice_date('%a %-d %b') }} · {{ b.days | days_text }} · {{ GREETINGS.get(m.greeting, '') }}</small>
-        {% if b.post_by %}<br><small class="badge post-by {{ 'red' if b.urgency == 'overdue' else 'amber' }}">{{ 'Late: post by' if b.urgency == 'overdue' else 'Post by' }} {{ b.post_by | nice_date }}</small>{% endif %}
-        <div><small class="muted"><a href="{{ base }}/households/{{ b.household.id }}">{{ b.household.display_name }}</a></small></div>
-      </div>
-      <div class="toggles">
-        {% if b.can_label and not b.sent %}<a class="btn small label-btn" href="{{ base }}/labels/prepare?items=m:{{ m.id }}&title={{ ('Birthday: ' ~ m.first_name) | urlencode }}">🏷️ Label</a>{% endif %}
-        {% if b.card %}<form method="post" action="{{ base }}/birthdays/{{ m.id }}/{{ b.date.year }}/sent?next={{ ('/birthdays?days=' ~ days) | urlencode }}" data-toggle>{% set verb = 'Given' if m.greeting == 'hand' else 'Sent' %}<button class="btn small sent-toggle {{ 'on' if b.sent }}" title="Tap when the card has {{ 'been given' if m.greeting == 'hand' else 'gone' }}"><span class="if-off">Mark {{ verb | lower }}</span><span class="if-on">✓ {{ verb }}</span></button></form>{% endif %}
-      </div>
-    </li>
+    {% for b in items %}
+    {{ birthday_row(b, '/birthdays?days=' ~ days) }}
     {% endfor %}
   </ul>
   {% else %}<p class="empty">No birthdays in the next {{ days }} days.</p>{% endif %}
