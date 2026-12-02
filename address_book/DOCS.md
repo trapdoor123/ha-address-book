@@ -19,6 +19,7 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 3. **Import birthdays.** Go to More → Import → Birthdays, and upload the birthdays CSV.
    - Confident matches are pre-selected. Best guesses are highlighted.
    - Choose "New person in a household…" for anyone who isn't in the address book yet.
+   - If their household isn't in the address book either, choose "New household for …". It starts with just their name and birthday, and Needs attention reminds you to add the address.
 4. **Calibrate the labels.** Go to Settings → Labels → Print a test sheet.
    - Print it on plain A4 at **Actual size / 100%**, then hold it against a J8163 sheet.
    - If the text isn't centred, nudge the offsets and test again.

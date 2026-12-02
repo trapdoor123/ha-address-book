@@ -167,8 +167,14 @@ async def birthdays_commit(request: Request, sid: int, conn=Depends(get_db)):
             c = f"new:{hid}" if hid else "skip"
         choices[r["line"]] = c
     settings = get_settings(conn)
+    summary: dict = {}
     with transaction(conn):
         batch, updated, created = bimport.commit(conn, current_user(request), rows, choices,
-                                                 settings["default_lead_days"])
+                                                 settings["default_lead_days"], summary)
         conn.execute("DELETE FROM import_sessions WHERE id=?", (sid,))
-    return redirect(request, "/birthdays", f"Birthdays saved: {updated} matched, {created} people added.")
+    msg = f"Birthdays saved: {updated} matched, {created} people added."
+    n = len(summary.get("households", []))
+    if n:
+        msg += (f" {n} new household{'s' if n != 1 else ''} made for them: add the address"
+                f"{'es' if n != 1 else ''} from Needs attention when you can.")
+    return redirect(request, "/birthdays", msg)

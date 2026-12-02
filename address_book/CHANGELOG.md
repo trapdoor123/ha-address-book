@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- **Birthday import:** for someone whose household isn't in the address book yet, choose **New household for …**. It makes a placeholder household with just that person and their birthday, to fill in later. Needs attention reminds you to add the address, and the household isn't put on the Christmas list until you say so
+
 ## 0.1.9
 
 - **Country picker fixed:** the country list now opens when you tap ▾ or start typing, in every browser and in the Home Assistant app. It uses the app's own list instead of the browser's, which didn't appear for some people. Arrow keys and Enter work too, and tapping a box that already holds a country shows the full list so it's easy to change

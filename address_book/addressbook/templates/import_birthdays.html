@@ -3,7 +3,7 @@
 {% block content %}
 <p><a href="{{ base }}/import">‹ Import</a></p>
 <h1>Match {{ rows | length }} birthdays</h1>
-<p class="muted">{{ confident }} matched confidently. {{ rows | length - confident - unmatched }} are best guesses (highlighted). {{ unmatched }} need you to choose. Pick “New person” to add someone to a household.</p>
+<p class="muted">{{ confident }} matched confidently. {{ rows | length - confident - unmatched }} are best guesses (highlighted). {{ unmatched }} need you to choose. Pick “New person” to add someone to a household, or “New household” if they don't have one yet. A new household starts with just their name, and Needs attention reminds you to add the address.</p>
 <form method="post" action="{{ base }}/import/birthdays/{{ s.id }}/commit">
 {% for r in rows %}
 <div class="card {{ '' if r.confident else 'suggest' }}">
@@ -20,6 +20,7 @@
     <option value="skip" {{ 'selected' if r.choice == 'skip' }}>— Skip —</option>
     {% for c in r.candidates %}<option value="m:{{ c.member_id }}" {{ 'selected' if r.choice == 'm:' ~ c.member_id }}>{{ c.label }}{{ ' (has a birthday)' if c.has_birthday }}</option>{% endfor %}
     <option value="new">＋ New person in a household…</option>
+    <option value="newhh">＋ New household for {{ r.name }} (fill in later)</option>
   </select>
   <div id="nh{{ r.line }}" hidden style="margin-top:6px">
     <select name="newhh_{{ r.line }}" aria-label="Household for {{ r.name }}">

@@ -135,11 +135,25 @@ def match(conn, rows: list[dict]) -> list[dict]:
     return out
 
 
+def _split_name(name: str, fallback_surname: str = "") -> tuple[str, str]:
+    """'Rory Jones' -> ('Rory', 'Jones'); a slash keeps the newer name ('Kate Lark/Platt' -> Platt)."""
+    words = name.split()
+    first = words[0].split("/")[0] if words else name
+    surname = words[-1].split("/")[-1] if len(words) > 1 else fallback_surname
+    return first, surname
+
+
 def commit(conn, user: audit.User, rows: list[dict], choices: dict[int, str],
-           default_lead: int = 7) -> tuple[int, int, int]:
-    """Apply chosen matches. Returns (batch id, updated, created)."""
+           default_lead: int = 7, summary: dict | None = None) -> tuple[int, int, int]:
+    """Apply chosen matches. Returns (batch id, updated, created).
+
+    Choices: "m:<member id>" (match), "new:<household id>" (add to that household),
+    "newhh" (a new household with just this person, to fill in later) or "skip".
+    If summary is given, it gets "households": the ids of new households.
+    """
     batch = audit.start_batch(conn, user, f"Imported {len(rows)} birthdays")
     updated = created = 0
+    new_households = []
     for r in rows:
         choice = choices.get(r["line"], r["choice"])
         if not choice or choice == "skip" or not r["day"] or not r["month"]:
@@ -163,10 +177,20 @@ def commit(conn, user: audit.User, rows: list[dict], choices: dict[int, str],
         elif choice.startswith("new:"):
             hid = int(choice[4:])
             h = conn.execute("SELECT surname FROM households WHERE id=?", (hid,)).fetchone()
-            words = r["name"].split()
-            first = words[0].split("/")[0]
-            surname = words[-1].split("/")[-1] if len(words) > 1 else (h["surname"] if h else "")
+            first, surname = _split_name(r["name"], h["surname"] if h else "")
             repo.create_member(conn, batch, hid, {"kind": "person", "first_name": first,
                                                   "surname": surname, **values})
             created += 1
+        elif choice == "newhh":
+            # A placeholder household: the data checks flag the missing address for later.
+            first, surname = _split_name(r["name"])
+            label = " ".join(p for p in (first, surname) if p)
+            hid = repo.create_household(conn, batch, {"label_name": label, "display_name": label,
+                                                      "surname": surname, "xmas_on_list": 0}, None)
+            repo.create_member(conn, batch, hid, {"kind": "person", "first_name": first,
+                                                  "surname": surname, **values})
+            new_households.append(hid)
+            created += 1
+    if summary is not None:
+        summary["households"] = new_households
     return batch, updated, created
