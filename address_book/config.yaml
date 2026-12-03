@@ -8,6 +8,9 @@ arch:
   - aarch64
 startup: application
 boot: auto
+# Stop the add-on while HA backs it up, so the SQLite database (WAL mode)
+# is copied in a consistent state.
+backup: cold
 init: true
 ingress: true
 ingress_port: 8099
