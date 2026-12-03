@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Backups**: Home Assistant now stops the add-on for the few seconds a backup takes (`backup: cold`), so the database is always saved in a consistent state
+
 ## 0.1.23
 
 Security and bug fixes from a full code review.
