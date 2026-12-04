@@ -30,10 +30,11 @@
 
 <div class="actions">
   {% if s.to_label %}
-  <form method="post" action="{{ base }}/christmas/{{ year }}/labels" class="inline"><button class="primary">🏷️ Print {{ s.to_label }} label{{ 's' if s.to_label != 1 }}</button></form>
+  <form method="post" action="{{ base }}/christmas/{{ year }}/labels" class="inline"><button class="primary">🏷️ Print {{ s.to_label }} label{{ 's' if s.to_label != 1 }} for posted cards</button></form>
   {% endif %}
   {% if s.no_address %}<a class="btn" href="{{ base }}/households?region=noaddress">{{ s.no_address }} posted card{{ 's' if s.no_address != 1 }} without an address</a>{% endif %}
 </div>
+{% if s.to_label %}<p class="muted"><small>Only cards going by post that don't have a label yet. Hand-delivered cards are left out, and overseas ones come first.</small></p>{% endif %}
 
 <div class="chips">
   {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received')] %}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- The Christmas page's label button now says what it prints: **Print N labels for posted cards**. It has always left out hand-delivered cards and cards that already have a label; a note under it now says so
+
 ## 0.2.1
 
 - **Fixes 0.2.0 failing to open** ("500 Internal Server Error" on every page). When Home Assistant built 0.2.0 it installed a newer version of a library FastAPI uses (opentelemetry-api 1.46.0), which changed how FastAPI's request logging has to call it. Every library the add-on uses is now pinned to an exact version, so the add-on always gets the versions the tests ran against
