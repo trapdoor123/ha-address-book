@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- **Print labels again.** If a sheet goes wrong, **Need to print labels again?** on the Christmas page marks this year's printed labels as not printed (posted, by hand, or all), so the print buttons pick them up again. Only the label marks change: written, sent and received ticks stay as they are. It's one change in History, so it can be undone
+- **"By hand" on hand-delivered labels.** When printing labels for hand-delivered cards, an option (on by default) writes **By hand** in the top-right corner. The name and address move down to make room. Works on label sheets and the label printer
+
 ## 0.2.3
 
 - **Labels for hand-delivered Christmas cards.** The Christmas page now has a second button, **Print N labels for hand-delivered cards**, next to the one for posted cards, so the two come out as separate batches

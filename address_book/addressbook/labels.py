@@ -16,7 +16,9 @@ LAYOUTS = {
     },
 }
 FONT = "Helvetica"
+CORNER_FONT, CORNER_SIZE = "Helvetica-Bold", 8.0
 MAX_SIZE, MIN_SIZE = 12.0, 7.0
+CORNER_TEXTS = ("By hand",)  # the only corner notes a label can carry
 
 
 def per_sheet(layout: str) -> int:
@@ -50,16 +52,25 @@ def _safe(text: str) -> str:
     return "".join(ch if ord(ch) < 256 else "?" for ch in text.replace("’", "'"))
 
 
+def clean_corners(corners, count: int) -> list[str]:
+    """One allowed corner note (or "") per label, whatever was stored."""
+    corners = corners if isinstance(corners, list) else []
+    return [(c if c in CORNER_TEXTS else "") for c in (corners + [""] * count)[:count]]
+
+
 def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
-           offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False) -> bytes:
-    """Render label text blocks onto sheets. `start` is the 1-based first label position."""
+           offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False,
+           corners: list[str] | None = None) -> bytes:
+    """Render label text blocks onto sheets. `start` is the 1-based first label position.
+    `corners` optionally puts a short note (e.g. "By hand") in a label's top-right corner."""
+    corners = clean_corners(corners, len(labels))
     lay = LAYOUTS.get(layout, LAYOUTS["avery_j8163"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(lay["page_w"] * mm, lay["page_h"] * mm))
     c.setTitle("Address labels")
     n = per_sheet(layout)
     pos = max(1, min(int(start), n)) - 1
-    for block in labels:
+    for block, corner in zip(labels, corners):
         if pos >= n:
             c.showPage()
             pos = 0
@@ -70,10 +81,21 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
             c.setStrokeGray(0.75)
             c.roundRect(x0, y_top - lay["label_h"] * mm, lay["label_w"] * mm, lay["label_h"] * mm, 2 * mm)
         lines = [_safe(l) for l in block if l and l.strip()]
-        size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"])
+        # A corner note takes a strip across the top; the address is centred in what's left.
+        strip = CORNER_SIZE * 1.3 / mm if corner else 0.0
+        size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"] - strip)
         leading = size * 1.18
         block_h = leading * len(lines)
-        y = y_top - (lay["label_h"] * mm - block_h) / 2 - size
+        if corner:
+            c.setFont(CORNER_FONT, CORNER_SIZE)
+            c.setFillGray(0)
+            c.drawRightString(x0 + (lay["label_w"] - lay["pad_x"]) * mm, y_top - lay["pad_y"] * mm - CORNER_SIZE,
+                              _safe(corner))
+            area_top = y_top - (lay["pad_y"] + strip) * mm
+            area_h = (lay["label_h"] - 2 * lay["pad_y"] - strip) * mm
+            y = area_top - (area_h - block_h) / 2 - size
+        else:
+            y = y_top - (lay["label_h"] * mm - block_h) / 2 - size
         c.setFont(FONT, size)
         c.setFillGray(0)
         for line in lines:

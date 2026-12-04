@@ -38,6 +38,20 @@
   {% if s.no_address %}<a class="btn" href="{{ base }}/households?region=noaddress">{{ s.no_address }} posted card{{ 's' if s.no_address != 1 }} without an address</a>{% endif %}
 </div>
 {% if s.to_label or s.to_label_hand %}<p class="muted"><small>Each button only prints cards that don't have a label yet, so posted and hand-delivered labels come out as separate batches. Posted labels have the address (overseas first); hand-delivered ones have just the name, with an option to add the address.</small></p>{% endif %}
+{% if s.printed_post or s.printed_hand %}
+<details class="card reprint">
+  <summary>Need to print labels again?</summary>
+  <p class="muted">If a sheet went wrong, this marks the labels as not printed so the buttons above pick them up again. Only the label marks change: written, sent and received ticks, and everything else, stay as they are. It can be undone in History.</p>
+  <form method="post" action="{{ base }}/christmas/{{ year }}/labels/reset">
+    <div class="seg">
+      {% if s.printed_post %}<label><input type="radio" name="which" value="post" checked><span>Posted ({{ s.printed_post }})</span></label>{% endif %}
+      {% if s.printed_hand %}<label><input type="radio" name="which" value="hand" {{ 'checked' if not s.printed_post }}><span>By hand ({{ s.printed_hand }})</span></label>{% endif %}
+      {% if s.printed_post and s.printed_hand %}<label><input type="radio" name="which" value="all"><span>All ({{ s.printed_post + s.printed_hand }})</span></label>{% endif %}
+    </div>
+    <button style="margin-top:8px">Print these again</button>
+  </form>
+</details>
+{% endif %}
 
 <div class="chips">
   {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received')] %}

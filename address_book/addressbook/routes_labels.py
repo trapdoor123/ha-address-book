@@ -56,7 +56,8 @@ def _resolve(conn, item: str) -> dict | None:
         return None
     name = repo.member_name(member, title=True) if member else (h["label_name"] or h["display_name"])
     return {"item": item, "name": name, "household": h, "address": h["address"],
-            "ok": repo.has_address(h["address"]), "recipient_id": recipient["id"] if recipient else None}
+            "ok": repo.has_address(h["address"]), "recipient_id": recipient["id"] if recipient else None,
+            "by_hand": bool(recipient and recipient["method"] == "hand")}
 
 
 @router.get("/labels")
@@ -81,7 +82,9 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     start = int(get_setting(conn, "next_label_position") or 1)
     cfg = thermal.config(settings)
     output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
+    any_hand = any(r["by_hand"] for r in resolved)
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
+                  any_hand=any_hand,
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 
@@ -95,9 +98,10 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     layout = form.get("layout") if form.get("layout") in labels.LAYOUTS else settings["label_layout"]
     n = labels.per_sheet(layout)
     start = max(1, min(n, _int(form.get("start"), 1)))
-    blocks, recipient_ids = [], []
+    blocks, corners, recipient_ids = [], [], []
     count = max(0, min(MAX_LABELS, _int(form.get("count"), 0)))
     names_only = form.get("content") == "name"
+    mark_hand = form.get("mark_hand") == "1"
     for i in range(count):
         if not form.get(f"include_{i}"):
             continue
@@ -106,10 +110,12 @@ async def labels_create(request: Request, conn=Depends(get_db)):
             continue
         name = (form.get(f"name_{i}") or r["name"]).strip()[:200]
         if names_only:
-            if name:
-                blocks.append([name])
+            if not name:
+                continue
+            blocks.append([name])
         else:
             blocks.append([name] + repo.address_lines(r["address"], settings["print_county"]))
+        corners.append("By hand" if mark_hand and r["by_hand"] else "")
         if r["recipient_id"]:
             recipient_ids.append(r["recipient_id"])
     if not blocks:
@@ -120,6 +126,8 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     else:
         spec = {"output": "sheet", "layout": layout, "start": start, "offset_x": settings["label_offset_x"],
                 "offset_y": settings["label_offset_y"], "labels": blocks}
+    if any(corners):
+        spec["corners"] = corners
     where = "Label printer: " if output == "thermal" else ""
     user = current_user(request)
     with transaction(conn):
@@ -138,13 +146,13 @@ async def labels_create(request: Request, conn=Depends(get_db)):
             used = (start - 1 + len(blocks)) % n
             set_setting(conn, "next_label_position", used + 1)
     if output == "thermal":
-        return redirect(request, f"/labels/job/{job_id}", await run_in_threadpool(_send, blocks, settings))
+        return redirect(request, f"/labels/job/{job_id}", await run_in_threadpool(_send, blocks, settings, corners))
     return redirect(request, f"/labels/job/{job_id}")
 
 
-def _send(blocks: list[list[str]], settings: dict) -> str:
+def _send(blocks: list[list[str]], settings: dict, corners: list[str] | None = None) -> str:
     try:
-        n = thermal.print_labels(blocks, settings)
+        n = thermal.print_labels(blocks, settings, labels.clean_corners(corners, len(blocks)))
     except thermal.PrinterError as exc:
         return f"⚠️ Not printed: {exc}"
     return f"Sent {n} label{'s' if n != 1 else ''} to the label printer"
@@ -156,6 +164,7 @@ def _job(conn, job_id: int) -> tuple[dict, dict]:
         raise HTTPException(404)
     spec = json.loads(job["spec"])
     spec.setdefault("output", "sheet")
+    spec["corners"] = labels.clean_corners(spec.get("corners"), len(spec["labels"]))
     return dict(job), spec
 
 
@@ -182,7 +191,7 @@ def labels_job_thermal(request: Request, job_id: int, conn=Depends(get_db)):
     settings = get_settings(conn)
     if not thermal.config(settings)["enabled"]:
         return redirect(request, f"/labels/job/{job_id}", "⚠️ Turn on the label printer in Settings first")
-    return redirect(request, f"/labels/job/{job_id}", _send(spec["labels"], settings))
+    return redirect(request, f"/labels/job/{job_id}", _send(spec["labels"], settings, spec["corners"]))
 
 
 @router.get("/labels/job/{job_id:int}/preview/{index:int}.png")
@@ -191,7 +200,7 @@ def labels_job_preview(job_id: int, index: int, conn=Depends(get_db)):
     _, spec = _job(conn, job_id)
     if not 0 <= index < len(spec["labels"]):
         raise HTTPException(404)
-    img = thermal.render(spec["labels"][index], thermal.config(get_settings(conn)))
+    img = thermal.render(spec["labels"][index], thermal.config(get_settings(conn)), corner=spec["corners"][index])
     return Response(thermal.preview_png(img), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
@@ -200,7 +209,8 @@ def labels_pdf(job_id: int, conn=Depends(get_db)):
     _, spec = _job(conn, job_id)
     if spec["output"] != "sheet":
         raise HTTPException(404)
-    pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"])
+    pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"],
+                        corners=spec["corners"])
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="labels-{job_id}.pdf"'})
 

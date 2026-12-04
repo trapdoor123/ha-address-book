@@ -14,6 +14,11 @@
 </form>
 <form method="post" action="{{ base }}/labels/create">
 <input type="hidden" name="content" value="{{ 'name' if names_only else 'full' }}">
+{% if any_hand %}
+<div class="card">
+  <label class="check" style="margin:0"><input type="checkbox" name="mark_hand" value="1" checked> Write <b>By hand</b> in the top-right corner of labels for hand-delivered cards</label>
+</div>
+{% endif %}
 <input type="hidden" name="title" value="{{ title }}">
 <input type="hidden" name="count" value="{{ items | length }}">
 <input type="hidden" name="layout" value="{{ layout }}">
@@ -41,7 +46,7 @@
 <div class="card">
   <input type="hidden" name="item_{{ loop.index0 }}" value="{{ it.item }}">
   {% set printable = it.ok or names_only %}
-  <label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if printable else 'disabled' }}> Print this label</label>
+  <div class="between"><label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if printable else 'disabled' }}> Print this label</label>{% if it.by_hand %}<small class="badge corner-tag">By hand</small>{% endif %}</div>
   {% if printable %}
   <input type="text" name="name_{{ loop.index0 }}" value="{{ it.name }}" aria-label="Name on label" maxlength="200" style="margin:6px 0">
   {% if not names_only %}<div class="label-preview address">{{ it.lines | join('\n') }}</div>{% endif %}

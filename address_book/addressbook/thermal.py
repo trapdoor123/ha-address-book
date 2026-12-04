@@ -28,6 +28,7 @@ DEVICE_RE = re.compile(r"^/dev/usb/lp[0-9]{1,2}$")
 HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 
 MAX_PT, MIN_PT = 14.0, 7.0
+CORNER_PT = 9.0
 PAD_X_MM, PAD_Y_MM = 4.0, 3.0
 SEND_TIMEOUT = 20.0
 
@@ -119,7 +120,7 @@ def _fit(lines: list[str], width_px: int, height_px: int, dpi: int):
     return font, px, out
 
 
-def render(lines: list[str], cfg: dict, outline: bool = False) -> Image.Image:
+def render(lines: list[str], cfg: dict, outline: bool = False, corner: str = "") -> Image.Image:
     """One label as a 1-bit image (black = 0), as wide as the label rounded up to whole bytes."""
     dpi = cfg["dpi"]
     w = dots(cfg["width_mm"], dpi)
@@ -133,9 +134,15 @@ def render(lines: list[str], cfg: dict, outline: bool = False) -> Image.Image:
         draw.rectangle([m + ox, m + oy, w - 1 - m + ox, h - 1 - m + oy], outline=0, width=max(2, dpi // 100))
     pad_x, pad_y = dots(PAD_X_MM, dpi), dots(PAD_Y_MM, dpi)
     clean = [_safe(l) for l in lines if l and l.strip()]
-    font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y, dpi)
+    strip = 0
+    if corner:
+        cpx = max(6, round(CORNER_PT * dpi / 72))
+        draw.text((dots(cfg["width_mm"], dpi) - pad_x + ox, pad_y + oy), _safe(corner), font=_font(cpx), fill=0,
+                  anchor="ra")
+        strip = round(cpx * 1.3)
+    font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y - strip, dpi)
     leading = px * 1.18
-    y = (h - leading * len(clean)) / 2 + oy
+    y = (h - leading * len(clean)) / 2 + oy if not strip else pad_y + strip + (h - 2 * pad_y - strip - leading * len(clean)) / 2 + oy
     for line in clean:
         draw.text((pad_x + ox, y), line, font=font, fill=0, anchor="la")
         y += leading
@@ -187,8 +194,9 @@ def encode_zpl(images: list[Image.Image], cfg: dict) -> bytes:
 ENCODERS = {"tspl": encode_tspl, "zpl": encode_zpl}
 
 
-def build_job(blocks: list[list[str]], cfg: dict) -> bytes:
-    return ENCODERS[cfg["language"]]([render(b, cfg) for b in blocks], cfg)
+def build_job(blocks: list[list[str]], cfg: dict, corners: list[str] | None = None) -> bytes:
+    corners = corners or [""] * len(blocks)
+    return ENCODERS[cfg["language"]]([render(b, cfg, corner=c) for b, c in zip(blocks, corners)], cfg)
 
 
 # ---------------------------------------------------------------- transport
@@ -269,11 +277,11 @@ def send(data: bytes, cfg: dict) -> None:
     _with_timeout(write, path)
 
 
-def print_labels(blocks: list[list[str]], settings: dict) -> int:
+def print_labels(blocks: list[list[str]], settings: dict, corners: list[str] | None = None) -> int:
     cfg = config(settings)
     if not blocks:
         return 0
-    send(build_job(blocks, cfg), cfg)
+    send(build_job(blocks, cfg, corners), cfg)
     return len(blocks)
 
 
