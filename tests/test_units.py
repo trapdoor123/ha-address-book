@@ -217,3 +217,23 @@ def test_age_text():
 def test_royal_mail_label_tidying():
     assert posting.clean_label("Royal Mail Tracked 48®†") == "Royal Mail Tracked 48"
     assert posting._is_parcelforce("express48 express48large") and not posting._is_parcelforce("Special Delivery")
+
+
+def test_requirements_are_pinned_and_match_what_is_installed():
+    """The image Home Assistant builds must match the one the tests ran against (0.2.1)."""
+    import importlib.metadata as md
+    import os
+    import re
+    path = os.path.join(os.path.dirname(__file__), "..", "address_book", "requirements.txt")
+    pins = {}
+    for line in open(path, encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.\-]+)", line)
+        assert m, f"not pinned exactly: {line}"
+        pins[m.group(1)] = m.group(2)
+    for name in ("fastapi", "starlette", "opentelemetry-api", "pydantic", "pillow", "uvicorn"):
+        assert any(k.lower().replace("_", "-") == name for k in pins), f"{name} isn't pinned"
+    wrong = {name: (want, md.version(name)) for name, want in pins.items() if md.version(name) != want}
+    assert not wrong, f"installed versions differ from requirements.txt (pinned, installed): {wrong}"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Fixes 0.2.0 failing to open** ("500 Internal Server Error" on every page). When Home Assistant built 0.2.0 it installed a newer version of a library FastAPI uses (opentelemetry-api 1.46.0), which changed how FastAPI's request logging has to call it. Every library the add-on uses is now pinned to an exact version, so the add-on always gets the versions the tests ran against
+
 ## 0.2.0
 
 - **Label printer.** Address labels can now go straight to a thermal label printer, over USB or the network, from every place labels are printed (households, birthdays, anniversaries, Christmas, More → Print labels)
