@@ -590,3 +590,72 @@ def test_birthday_card_sent(client, conn):
     assert "birthday card sent" in client.get("/history").text
     r = client.post(f"/birthdays/{bram}/{soon.year}/sent", headers={"Accept": "application/json"}, data={"_": "1"})
     assert r.json() == {"value": 0}
+
+
+def _fill_label_form(page: str, **extra) -> dict:
+    count = int(re.search(r'name="count" value="(\d+)"', page).group(1))
+    data = {"count": str(count), "start": "1", "layout": "avery_j8163",
+            "content": re.search(r'name="content" value="(\w+)"', page).group(1), **extra}
+    for i in range(count):
+        data[f"item_{i}"] = re.search(rf'name="item_{i}" value="([^"]+)"', page).group(1)
+        if re.search(rf'name="include_{i}" value="1" checked', page):
+            data[f"include_{i}"] = "1"
+    return data
+
+
+def test_christmas_hand_delivered_labels_are_a_separate_name_only_batch(client, conn):
+    import json
+    from urllib.parse import parse_qs, urlparse
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    methods = dict(conn.execute("SELECT r.id, r.method FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+                                " WHERE m.year=?", (year,)).fetchall())
+    hand = {rid for rid, m in methods.items() if m == "hand"}
+    assert hand and hand != set(methods)
+    # A hand-delivered household with no address still gets a (name-only) label.
+    no_addr = next(iter(hand))
+    hid = conn.execute("SELECT household_id FROM mailing_recipients WHERE id=?", (no_addr,)).fetchone()[0]
+    conn.execute("UPDATE addresses SET line1='', postcode='' WHERE household_id=?", (hid,))
+    conn.commit()
+
+    page = client.get(f"/christmas/{year}").text
+    assert "for posted cards" in page and f"Print {len(hand)} label" in page and "for hand-delivered cards" in page
+
+    # An unknown method falls back to posted cards, which never include hand-delivered ones.
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "bogus"}, follow_redirects=False).headers["location"]
+    post_items = {int(i[2:]) for i in parse_qs(urlparse(loc).query)["items"][0].split(",")}
+    assert post_items and not post_items & hand
+
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "hand"}, follow_redirects=False).headers["location"]
+    q = parse_qs(urlparse(loc).query)
+    assert q["names"] == ["1"] and "by hand" in q["title"][0]
+    assert {int(i[2:]) for i in q["items"][0].split(",")} == hand
+    page = client.get(loc).text
+    assert 'name="content" value="name"' in page and "Add the addresses too" in page
+    assert "can't be printed" not in page and "label-preview address" not in page
+    r = client.post("/labels/create", data=_fill_label_form(page, title="Hand"))
+    assert r.status_code == 200
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+    assert len(spec["labels"]) == len(hand) and all(len(block) == 1 for block in spec["labels"])
+    printed = {rid for (rid,) in conn.execute("SELECT id FROM mailing_recipients WHERE label_printed=1")}
+    assert printed == hand
+    page = client.get(f"/christmas/{year}").text
+    assert "for hand-delivered cards" not in page and "for posted cards" in page
+    r = client.post(f"/christmas/{year}/labels", data={"method": "hand"})
+    assert "Every hand-delivered card already has a label" in r.text
+
+
+def test_label_prepare_can_switch_between_names_only_and_addresses(client, conn):
+    import html
+    import json
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    page = client.get(f"/labels/prepare?items=h:{hid}").text
+    assert 'name="content" value="full"' in page and "Just the names" in page and "label-preview address" in page
+    page = client.get(f"/labels/prepare?items=h:{hid}&names=1&title=Test").text
+    assert 'name="content" value="name"' in page and "label-preview address" not in page
+    client.post("/labels/create", data=_fill_label_form(page, title="x" * 500))
+    job = conn.execute("SELECT description, spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()
+    assert json.loads(job["spec"])["labels"] == [[html.unescape(re.search(r'name="name_0" value="([^"]+)"', page).group(1))]]
+    assert len(job["description"]) < 150

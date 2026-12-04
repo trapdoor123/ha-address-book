@@ -75,12 +75,13 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     if not resolved:
         return redirect(request, "/labels", "Pick at least one household")
     settings = get_settings(conn)
+    names_only = p.get("names") == "1"
     for r in resolved:
         r["lines"] = repo.address_lines(r["address"], settings["print_county"])
     start = int(get_setting(conn, "next_label_position") or 1)
     cfg = thermal.config(settings)
     output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
-    return render(request, "labels_prepare.html", items=resolved, title=p.get("title", ""),
+    return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 
@@ -96,19 +97,24 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     start = max(1, min(n, _int(form.get("start"), 1)))
     blocks, recipient_ids = [], []
     count = max(0, min(MAX_LABELS, _int(form.get("count"), 0)))
+    names_only = form.get("content") == "name"
     for i in range(count):
         if not form.get(f"include_{i}"):
             continue
         r = _resolve(conn, form.get(f"item_{i}") or "")
-        if not r or not r["ok"]:
+        if not r or not (r["ok"] or names_only):
             continue
-        name = (form.get(f"name_{i}") or r["name"]).strip()
-        blocks.append([name] + repo.address_lines(r["address"], settings["print_county"]))
+        name = (form.get(f"name_{i}") or r["name"]).strip()[:200]
+        if names_only:
+            if name:
+                blocks.append([name])
+        else:
+            blocks.append([name] + repo.address_lines(r["address"], settings["print_county"]))
         if r["recipient_id"]:
             recipient_ids.append(r["recipient_id"])
     if not blocks:
         return redirect(request, "/labels", "Nothing to print")
-    title = form.get("title") or ""
+    title = (form.get("title") or "")[:100]
     if output == "thermal":
         spec = {"output": "thermal", "labels": blocks}
     else:

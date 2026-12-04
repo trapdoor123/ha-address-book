@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3
+
+- **Labels for hand-delivered Christmas cards.** The Christmas page now has a second button, **Print N labels for hand-delivered cards**, next to the one for posted cards, so the two come out as separate batches
+  - Hand-delivered labels carry **just the name** by default, and people without an address get one too. **Add the addresses too** on the next page puts the addresses back
+  - Like the posted button, it only picks up cards that don't have a label yet
+- Any label batch can now be switched between name and address, and **Just the names**
+- Label names and titles are capped in length
+
 ## 0.2.2
 
 - The Christmas page's label button now says what it prints: **Print N labels for posted cards**. It has always left out hand-delivered cards and cards that already have a label; a note under it now says so
