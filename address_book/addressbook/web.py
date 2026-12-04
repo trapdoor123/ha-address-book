@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 from datetime import date, datetime, timezone
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse
@@ -73,8 +73,10 @@ def redirect(request: Request, path: str, msg: str | None = None, **params) -> R
     path = safe_redirect_path(path, "/")
     if msg:
         params["msg"] = msg
+    path, _, fragment = path.partition("#")
     query = ("&" if "?" in path else "?") + urlencode(params) if params else ""
-    return RedirectResponse(ingress_base(request) + path + query, status_code=303)
+    return RedirectResponse(ingress_base(request) + path + query + (f"#{quote(fragment)}" if fragment else ""),
+                            status_code=303)
 
 
 def render(request: Request, template: str, **ctx):

@@ -19,6 +19,55 @@
   <div class="actions"><button class="primary">Save</button><a class="btn" href="{{ base }}/labels/test.pdf" target="_blank" rel="noopener">Print a test sheet</a></div>
 </form>
 
+<form method="post" action="{{ base }}/settings" class="card" id="thermal">
+  <input type="hidden" name="section" value="thermal">
+  <h2>Label printer</h2>
+  <p class="muted">A thermal label printer, such as a Jadens, Rollo, TSC, Xprinter or Zebra. Labels go straight from the add-on to the printer.</p>
+  <label class="check"><input type="checkbox" name="thermal_enabled" value="1" {{ 'checked' if t.enabled }}> Use a label printer</label>
+
+  <label>Connected by</label>
+  <div class="seg">
+    <label><input type="radio" name="thermal_transport" value="usb" {{ 'checked' if t.transport == 'usb' }}><span>USB</span></label>
+    <label><input type="radio" name="thermal_transport" value="network" {{ 'checked' if t.transport == 'network' }}><span>Network</span></label>
+  </div>
+  <div data-show-if="thermal_transport=usb" {{ 'hidden' if t.transport != 'usb' }}>
+    <label for="tdev">USB printer</label>
+    <select id="tdev" name="thermal_device">
+      {% for d in usb_printers %}<option value="{{ d.path }}" {{ 'selected' if d.path == t.device }}>{{ d.path }}{{ ': ' ~ d.desc if d.desc }}</option>{% endfor %}
+      {% if t.device not in usb_printers | map(attribute='path') | list %}<option value="{{ t.device }}" selected>{{ t.device }} (not found now)</option>{% endif %}
+    </select>
+    {% if not usb_printers %}<p class="muted"><small>No USB printer found. Check it's plugged in, switched on and passed through to Home Assistant (Settings → System → Hardware should list it), then restart this add-on.</small></p>{% endif %}
+  </div>
+  <div data-show-if="thermal_transport=network" {{ 'hidden' if t.transport != 'network' }}>
+    <div class="grid2">
+      <div><label for="thost">IP address</label><input id="thost" type="text" name="thermal_host" value="{{ t.host }}" placeholder="192.168.1.50" autocomplete="off"></div>
+      <div><label for="tport">Port</label><input id="tport" type="number" min="1" max="65535" name="thermal_port" value="{{ t.port }}"></div>
+    </div>
+  </div>
+
+  <label for="tlang">Printer language</label>
+  <select id="tlang" name="thermal_language">{% for k, v in languages.items() %}<option value="{{ k }}" {{ 'selected' if t.language == k }}>{{ v }}</option>{% endfor %}</select>
+
+  <p class="muted">Label size, as loaded in the printer. Common sizes: 102 × 38, 102 × 51 (4 × 2 in), 102 × 76 (4 × 3 in), 100 × 150 (4 × 6 in).</p>
+  <div class="grid2">
+    <div><label for="tw">Width (mm)</label><input id="tw" type="number" step="0.5" min="20" max="120" name="thermal_width_mm" value="{{ t.width_mm }}"></div>
+    <div><label for="th">Height (mm)</label><input id="th" type="number" step="0.5" min="10" max="300" name="thermal_height_mm" value="{{ t.height_mm }}"></div>
+    <div><label for="tg">Gap between labels (mm)</label><input id="tg" type="number" step="0.5" min="0" max="10" name="thermal_gap_mm" value="{{ t.gap_mm }}"></div>
+    <div><label for="tdpi">Resolution</label><select id="tdpi" name="thermal_dpi">{% for d in dpis %}<option value="{{ d }}" {{ 'selected' if t.dpi == d }}>{{ d }} dpi</option>{% endfor %}</select></div>
+  </div>
+  <p class="muted">Nudge the text if it doesn't sit evenly on the label. Positive numbers move it right or down.</p>
+  <div class="grid2">
+    <div><label for="tox">Move right (mm)</label><input id="tox" type="number" step="0.5" min="-20" max="20" name="thermal_offset_x" value="{{ t.offset_x }}"></div>
+    <div><label for="toy">Move down (mm)</label><input id="toy" type="number" step="0.5" min="-20" max="20" name="thermal_offset_y" value="{{ t.offset_y }}"></div>
+    <div><label for="tden">Darkness (0–15)</label><input id="tden" type="number" min="0" max="15" name="thermal_density" value="{{ t.density }}"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="thermal_upside_down" value="1" {{ 'checked' if t.upside_down }}> Print upside down</label>
+  <div class="actions">
+    <button class="primary">Save</button>
+    <button class="btn" formaction="{{ base }}/settings/thermal-test">Save and print a test label</button>
+  </div>
+</form>
+
 <div class="card" id="posting">
   <h2>Christmas posting dates {{ year }}</h2>
   <p class="muted">Read automatically from Royal Mail's website: checked weekly from 1 September until this year's dates appear, then not again until next year. Any date you change here is kept and never overwritten.</p>
