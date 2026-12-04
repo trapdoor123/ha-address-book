@@ -128,8 +128,9 @@ A thermal label printer prints labels straight from the add-on, from your phone 
 
 1. Plug the printer into the computer that runs Home Assistant and switch it on.
 2. If Home Assistant runs in a virtual machine, pass the printer's USB device through to the VM. With libvirt, match it by vendor and product ID and use `startupPolicy='optional'` so Home Assistant still starts when the printer is off. Settings → System → Hardware should then list it, usually as `/dev/usb/lp0`.
-3. Restart this add-on, then go to Settings → **Label printer**: tick **Use a label printer**, pick the USB printer, and enter the label size that's loaded (for example 102 × 51 mm).
-4. Tap **Save and print a test label**. The box should sit evenly inside the label; if it doesn't, nudge it with **Move right** / **Move down** and print again. Raise **Darkness** if the print is faint.
+3. Let the printer learn the labels whenever you load a new size, or it may print across two labels. On a Jadens, hold the top button for about 5 seconds until **one** beep; it feeds a couple of blank labels and stops at the tear-off point. Other printers have a similar "calibrate" step.
+4. Restart this add-on, then go to Settings → **Label printer**: tick **Use a label printer**, pick the USB printer, and enter the label size that's loaded (for example 102 × 51 mm).
+5. Tap **Save and print a test label**. The box should sit evenly inside the label; if it doesn't, nudge it with **Move right** / **Move down** and print again. Raise **Darkness** if the print is faint.
 
 **On the network instead:** choose **Network** and enter the printer's IP address (give it a fixed one in your router) and port, usually 9100.
 
