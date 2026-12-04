@@ -4,7 +4,16 @@
 {% block content %}
 <p><a href="javascript:history.back()">‹ Back</a></p>
 <h1>{{ title or 'Labels' }}: {{ items | length }} label{{ 's' if items | length != 1 }}</h1>
+<form method="get" action="{{ base }}/labels/prepare" class="card">
+  <input type="hidden" name="items" value="{{ items | map(attribute='item') | join(',') }}">
+  <input type="hidden" name="title" value="{{ title }}">
+  <input type="hidden" name="names" value="{{ '0' if names_only else '1' }}">
+  <h3>What goes on each label</h3>
+  <p class="muted">{% if names_only %}Just the name, which suits cards you deliver by hand. People without an address can still have a label.{% else %}The name and address.{% endif %}</p>
+  <button class="small">{{ 'Add the addresses too' if names_only else 'Just the names' }}</button>
+</form>
 <form method="post" action="{{ base }}/labels/create">
+<input type="hidden" name="content" value="{{ 'name' if names_only else 'full' }}">
 <input type="hidden" name="title" value="{{ title }}">
 <input type="hidden" name="count" value="{{ items | length }}">
 <input type="hidden" name="layout" value="{{ layout }}">
@@ -31,10 +40,11 @@
 {% for it in items %}
 <div class="card">
   <input type="hidden" name="item_{{ loop.index0 }}" value="{{ it.item }}">
-  <label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if it.ok else 'disabled' }}> Print this label</label>
-  {% if it.ok %}
-  <input type="text" name="name_{{ loop.index0 }}" value="{{ it.name }}" aria-label="Name on label" style="margin:6px 0">
-  <div class="label-preview address">{{ it.lines | join('\n') }}</div>
+  {% set printable = it.ok or names_only %}
+  <label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if printable else 'disabled' }}> Print this label</label>
+  {% if printable %}
+  <input type="text" name="name_{{ loop.index0 }}" value="{{ it.name }}" aria-label="Name on label" maxlength="200" style="margin:6px 0">
+  {% if not names_only %}<div class="label-preview address">{{ it.lines | join('\n') }}</div>{% endif %}
   {% else %}
   <p class="badge amber">{{ it.name }}: no address, so it can't be printed</p>
   {% endif %}
