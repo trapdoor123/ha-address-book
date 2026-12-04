@@ -248,3 +248,6 @@ details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .sent-toggle.on .if-off { display: none; }
 .sent-toggle.on { background: var(--green-soft); color: var(--green); border-color: var(--green); font-weight: 600; }
 .nowrap { white-space: nowrap; }
+
+/* "By hand" corner note on the label preparation page; hidden when the option is off. */
+form:has(input[name=mark_hand]:not(:checked)) .corner-tag { display: none; }

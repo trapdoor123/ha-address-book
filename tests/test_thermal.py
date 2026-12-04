@@ -296,3 +296,17 @@ def test_redirect_keeps_fragment_after_query(client):
     r = client.post("/settings/thermal-test", data={}, follow_redirects=False)
     loc = r.headers["location"]
     assert loc.index("?msg=") < loc.index("#thermal")
+
+
+def test_corner_note_is_drawn_top_right_and_leaves_room_for_the_address():
+    from addressbook import thermal
+    cfg = thermal.config(_cfg())
+    lines = ["Mr & Mrs J Bloggs", "1 High Street", "Testville", "AB1 2DE"]
+    plain, marked = thermal.render(lines, cfg), thermal.render(lines, cfg, corner="By hand")
+    w, h = plain.size
+    top_right = (w // 2, 0, w, h // 6)
+    black = lambda img, box: img.crop(box).histogram()[0]
+    assert black(marked, top_right) > black(plain, top_right)
+    # The address is pushed below the corner strip rather than drawn over it.
+    first_row = lambda img: next(y for y in range(h) if any(img.getpixel((x, y)) == 0 for x in range(w // 2)))
+    assert first_row(marked) > first_row(plain)

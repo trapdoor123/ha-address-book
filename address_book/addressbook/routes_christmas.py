@@ -223,6 +223,36 @@ async def season_labels(request: Request, year: int, conn=Depends(get_db)):
     return redirect(request, "/labels/prepare", items=items, title=f"Christmas {year}, by post")
 
 
+RESET_CHOICES = {"post": ("post",), "hand": ("hand",), "all": ("post", "hand")}
+
+
+@router.post("/christmas/{year}/labels/reset")
+async def season_labels_reset(request: Request, year: int, conn=Depends(get_db)):
+    """Mark this season's printed labels as not printed, so they can be printed again.
+    Only the label marks change: written, sent and received ticks stay as they are."""
+    _valid_year(year)
+    season = christmas.get_season(conn, year)
+    if season is None:
+        raise HTTPException(404)
+    form = await request.form()
+    methods = RESET_CHOICES.get(form.get("which") or "")
+    if methods is None:
+        return redirect(request, f"/christmas/{year}", "Choose which labels to print again")
+    rows = [r["id"] for r in conn.execute(
+        "SELECT id, method FROM mailing_recipients WHERE mailing_id=? AND deleted_at IS NULL AND label_printed=1",
+        (season["id"],)) if r["method"] in methods]
+    if not rows:
+        return redirect(request, f"/christmas/{year}", "No printed labels to reset")
+    what = {"post": "posted", "hand": "hand-delivered", "all": "all"}[form.get("which")]
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request), f"Christmas {year}: print {what} labels again")
+        for rid in rows:
+            audit.update(conn, batch, "mailing_recipients", rid, {"label_printed": 0})
+    n = len(rows)
+    return redirect(request, f"/christmas/{year}",
+                    f"{n} label{'s' if n != 1 else ''} ready to print again. Undo it in History if that was a mistake")
+
+
 # --------------------------------------------------------------- birthdays
 @router.get("/birthdays")
 def birthdays_view(request: Request, conn=Depends(get_db)):

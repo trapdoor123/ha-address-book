@@ -659,3 +659,84 @@ def test_label_prepare_can_switch_between_names_only_and_addresses(client, conn)
     job = conn.execute("SELECT description, spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()
     assert json.loads(job["spec"])["labels"] == [[html.unescape(re.search(r'name="name_0" value="([^"]+)"', page).group(1))]]
     assert len(job["description"]) < 150
+
+
+def test_by_hand_corner_note_on_hand_delivered_labels(client, conn):
+    import json
+    from urllib.parse import parse_qs, urlparse
+    from addressbook import labels
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "hand"}, follow_redirects=False).headers["location"]
+    hand = parse_qs(urlparse(loc).query)["items"][0].split(",")
+    page = client.get(loc).text
+    assert 'name="mark_hand" value="1" checked' in page and "corner-tag" in page
+    r = client.post("/labels/create", data=_fill_label_form(page, mark_hand="1"))
+    job = re.search(r"/labels/job/(\d+)\.pdf", r.text).group(1)
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs WHERE id=?", (job,)).fetchone()[0])
+    assert spec["corners"] == ["By hand"] * len(hand)
+    drawn = []
+    from reportlab.pdfgen import canvas
+    real = canvas.Canvas.drawRightString
+    canvas.Canvas.drawRightString = lambda self, x, y, text, *a, **k: (drawn.append(text), real(self, x, y, text, *a, **k))[1]
+    try:
+        assert client.get(f"/labels/job/{job}.pdf").content.startswith(b"%PDF")
+    finally:
+        canvas.Canvas.drawRightString = real
+    assert drawn == ["By hand"] * len(hand)
+
+    # Without the option there's no corner note; posted labels never get one.
+    client.post(f"/christmas/{year}/labels/reset", data={"which": "hand"})
+    page = client.get(loc).text
+    client.post("/labels/create", data=_fill_label_form(page))
+    assert "corners" not in json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    page = client.get(loc).text
+    assert "mark_hand" not in page
+    client.post("/labels/create", data=_fill_label_form(page, mark_hand="1"))
+    assert "corners" not in json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+
+    # Stored corner notes are only ever the allowed text.
+    assert labels.clean_corners(["<script>", "By hand", 5], 4) == ["", "By hand", "", ""]
+    assert labels.clean_corners(None, 2) == ["", ""]
+
+
+def test_reset_printed_labels_keeps_everything_else_and_can_be_undone(client, conn):
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    season = conn.execute("SELECT id FROM mailings WHERE year=? AND deleted_at IS NULL", (year,)).fetchone()[0]
+    rows = lambda: {r["id"]: dict(r) for r in conn.execute(
+        "SELECT id, method, label_printed, written, sent, received FROM mailing_recipients WHERE mailing_id=?",
+        (season,))}
+    older = conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE mailing_id<>? AND label_printed=1",
+                         (season,)).fetchone()[0]
+    conn.execute("UPDATE mailing_recipients SET label_printed=1, written=1, sent=1, received=1 WHERE mailing_id=?",
+                 (season,))
+    conn.commit()
+    before = rows()
+    assert {r["method"] for r in before.values()} == {"post", "hand"}
+    page = client.get(f"/christmas/{year}").text
+    assert "Need to print labels again?" in page and 'value="all"' in page
+
+    r = client.post(f"/christmas/{year}/labels/reset", data={"which": "nonsense"})
+    assert "Choose which labels" in r.text and rows() == before
+    r = client.post(f"/christmas/{year}/labels/reset", data={"which": "post"})
+    assert "ready to print again" in r.text
+    after = rows()
+    for rid, row in after.items():
+        assert row["label_printed"] == (0 if before[rid]["method"] == "post" else 1)
+        assert (row["written"], row["sent"], row["received"]) == (1, 1, 1)
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert rows() == before
+
+    client.post(f"/christmas/{year}/labels/reset", data={"which": "all"})
+    assert all(r["label_printed"] == 0 and r["received"] == 1 for r in rows().values())
+    r = client.post(f"/christmas/{year}/labels/reset", data={"which": "all"})
+    assert "No printed labels to reset" in r.text
+    # Other years are never touched.
+    assert conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE mailing_id<>? AND label_printed=1",
+                        (season,)).fetchone()[0] == older
+    assert client.post(f"/christmas/{year + 50}/labels/reset", data={"which": "all"}).status_code in (400, 404)
