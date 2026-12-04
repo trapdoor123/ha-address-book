@@ -8,7 +8,19 @@
 <input type="hidden" name="title" value="{{ title }}">
 <input type="hidden" name="count" value="{{ items | length }}">
 <input type="hidden" name="layout" value="{{ layout }}">
+{% if thermal.enabled %}
 <div class="card">
+  <h3>Print on</h3>
+  <div class="seg">
+    <label><input type="radio" name="output" value="thermal" {{ 'checked' if output == 'thermal' }}><span>🖨️ Label printer</span></label>
+    <label><input type="radio" name="output" value="sheet" {{ 'checked' if output == 'sheet' }}><span>📄 Label sheet (PDF)</span></label>
+  </div>
+  <p class="muted" data-show-if="output=thermal" {{ 'hidden' if output != 'thermal' }}>{{ thermal.size_text }} labels. They go straight to the printer.</p>
+</div>
+{% else %}
+<input type="hidden" name="output" value="sheet">
+{% endif %}
+<div class="card" {% if thermal.enabled %}data-show-if="output=sheet" {{ 'hidden' if output != 'sheet' }}{% endif %}>
   <h3>Where on the sheet should printing start?</h3>
   <p class="muted">{{ layouts[layout].name }}. Grey squares are labels you've already used, based on the last sheet you printed.</p>
   {{ sheet_picker(per_sheet, start) }}
@@ -28,6 +40,11 @@
   {% endif %}
 </div>
 {% endfor %}
+{% if thermal.enabled %}
+<button class="primary block" data-show-if="output=thermal" {{ 'hidden' if output != 'thermal' }}>🖨️ Print the labels</button>
+<button class="primary block" data-show-if="output=sheet" {{ 'hidden' if output != 'sheet' }}>Make the PDF</button>
+{% else %}
 <button class="primary block">Make the PDF</button>
+{% endif %}
 </form>
 {% endblock %}

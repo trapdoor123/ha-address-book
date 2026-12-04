@@ -7,3 +7,4 @@ openpyxl==3.1.5
 reportlab==5.0.1
 httpx==0.29.0
 h2==4.4.1
+pillow==13.0.0

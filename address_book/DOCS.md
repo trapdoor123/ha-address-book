@@ -5,7 +5,7 @@ A private address book for friends and family that lives in Home Assistant. Use 
 - keep addresses up to date (with history and undo)
 - run the Christmas card list
 - see upcoming birthdays
-- print address labels on Avery J8163 sheets
+- print address labels on Avery J8163 sheets, or on a thermal label printer
 
 Open it from the **Address Book** item in the sidebar. It works the same in the Home Assistant mobile app, and over Tailscale.
 
@@ -119,6 +119,23 @@ You can print labels from several places:
 When you print, you can change the name on any label just for that print, and choose which position on the sheet to start from. The app remembers where the last sheet finished, so a part-used sheet gets used up.
 
 Opening the PDF in the Home Assistant phone app hands it to your phone's PDF viewer. For label sheets, printing from a computer is usually the easiest.
+
+## Label printer
+
+A thermal label printer prints labels straight from the add-on, from your phone or anywhere else, with no PDF. Printers that speak **TSPL** (Jadens, Rollo, TSC, Xprinter and most 4-inch shipping-label printers) work; **ZPL** (Zebra and compatibles) is included but hasn't been tried on a real printer yet.
+
+**Setting it up (USB):**
+
+1. Plug the printer into the computer that runs Home Assistant and switch it on.
+2. If Home Assistant runs in a virtual machine, pass the printer's USB device through to the VM. With libvirt, match it by vendor and product ID and use `startupPolicy='optional'` so Home Assistant still starts when the printer is off. Settings → System → Hardware should then list it, usually as `/dev/usb/lp0`.
+3. Restart this add-on, then go to Settings → **Label printer**: tick **Use a label printer**, pick the USB printer, and enter the label size that's loaded (for example 102 × 51 mm).
+4. Tap **Save and print a test label**. The box should sit evenly inside the label; if it doesn't, nudge it with **Move right** / **Move down** and print again. Raise **Darkness** if the print is faint.
+
+**On the network instead:** choose **Network** and enter the printer's IP address (give it a fixed one in your router) and port, usually 9100.
+
+Once it's set up, every **Print labels** page asks where to print: **Label printer** or **Label sheet (PDF)**. It remembers your last choice. The labels page shows a preview of how the labels print, and **Print again** resends them. A sheet you've already made can also be sent to the label printer.
+
+If a virtual machine's printer is switched off and on while Home Assistant is running, the VM may lose it until the device is attached again (or the VM restarts). Leaving the printer switched on avoids this.
 
 ## Notifications
 

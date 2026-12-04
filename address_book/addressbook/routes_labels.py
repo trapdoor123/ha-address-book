@@ -5,8 +5,9 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 
-from . import audit, labels, repo
+from . import audit, labels, repo, thermal
 from .db import get_setting, get_settings, now_iso, set_setting, transaction
 from .web import current_user, get_db, redirect, render
 
@@ -77,15 +78,19 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     for r in resolved:
         r["lines"] = repo.address_lines(r["address"], settings["print_county"])
     start = int(get_setting(conn, "next_label_position") or 1)
+    cfg = thermal.config(settings)
+    output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", ""),
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
-                  per_sheet=labels.per_sheet(settings["label_layout"]))
+                  per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 
 
 @router.post("/labels/create")
 async def labels_create(request: Request, conn=Depends(get_db)):
     form = await request.form()
     settings = get_settings(conn)
+    cfg = thermal.config(settings)
+    output = "thermal" if form.get("output") == "thermal" and cfg["enabled"] else "sheet"
     layout = form.get("layout") if form.get("layout") in labels.LAYOUTS else settings["label_layout"]
     n = labels.per_sheet(layout)
     start = max(1, min(n, _int(form.get("start"), 1)))
@@ -104,12 +109,16 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     if not blocks:
         return redirect(request, "/labels", "Nothing to print")
     title = form.get("title") or ""
-    spec = {"layout": layout, "start": start, "offset_x": settings["label_offset_x"],
-            "offset_y": settings["label_offset_y"], "labels": blocks}
+    if output == "thermal":
+        spec = {"output": "thermal", "labels": blocks}
+    else:
+        spec = {"output": "sheet", "layout": layout, "start": start, "offset_x": settings["label_offset_x"],
+                "offset_y": settings["label_offset_y"], "labels": blocks}
+    where = "Label printer: " if output == "thermal" else ""
     user = current_user(request)
     with transaction(conn):
         cur = conn.execute("INSERT INTO label_jobs(created_at, user_display, description, spec) VALUES(?,?,?,?)",
-                           (now_iso(), user.display, f"{title + ': ' if title else ''}{len(blocks)} label{'s' if len(blocks) != 1 else ''}",
+                           (now_iso(), user.display, f"{where}{title + ': ' if title else ''}{len(blocks)} label{'s' if len(blocks) != 1 else ''}",
                             json.dumps(spec)))
         job_id = cur.lastrowid
         if recipient_ids:
@@ -117,29 +126,74 @@ async def labels_create(request: Request, conn=Depends(get_db)):
             for rid in recipient_ids:
                 audit.update(conn, batch, "mailing_recipients", rid, {"label_printed": 1})
             audit.discard_if_empty(conn, batch)
-        used = (start - 1 + len(blocks)) % n
-        set_setting(conn, "next_label_position", used + 1)
+        if cfg["enabled"]:
+            set_setting(conn, "label_output", output)
+        if output == "sheet":
+            used = (start - 1 + len(blocks)) % n
+            set_setting(conn, "next_label_position", used + 1)
+    if output == "thermal":
+        return redirect(request, f"/labels/job/{job_id}", await run_in_threadpool(_send, blocks, settings))
     return redirect(request, f"/labels/job/{job_id}")
+
+
+def _send(blocks: list[list[str]], settings: dict) -> str:
+    try:
+        n = thermal.print_labels(blocks, settings)
+    except thermal.PrinterError as exc:
+        return f"⚠️ Not printed: {exc}"
+    return f"Sent {n} label{'s' if n != 1 else ''} to the label printer"
+
+
+def _job(conn, job_id: int) -> tuple[dict, dict]:
+    job = conn.execute("SELECT * FROM label_jobs WHERE id=?", (job_id,)).fetchone()
+    if job is None:
+        raise HTTPException(404)
+    spec = json.loads(job["spec"])
+    spec.setdefault("output", "sheet")
+    return dict(job), spec
 
 
 @router.get("/labels/job/{job_id:int}")
 def labels_job(request: Request, job_id: int, conn=Depends(get_db)):
-    job = conn.execute("SELECT * FROM label_jobs WHERE id=?", (job_id,)).fetchone()
-    if job is None:
-        raise HTTPException(404)
-    spec = json.loads(job["spec"])
+    job, spec = _job(conn, job_id)
+    cfg = thermal.config(get_settings(conn))
+    if spec["output"] == "thermal":
+        return render(request, "labels_job.html", job=job, spec=spec, thermal=cfg,
+                      previews=min(len(spec["labels"]), PREVIEWS))
     n = labels.per_sheet(spec["layout"])
     sheets = (spec["start"] - 1 + len(spec["labels"]) + n - 1) // n
-    return render(request, "labels_job.html", job=dict(job), spec=spec, sheets=sheets,
+    return render(request, "labels_job.html", job=job, spec=spec, sheets=sheets, thermal=cfg,
                   next_pos=get_setting(conn, "next_label_position"))
+
+
+PREVIEWS = 3
+
+
+@router.post("/labels/job/{job_id:int}/thermal")
+def labels_job_thermal(request: Request, job_id: int, conn=Depends(get_db)):
+    """Send (or resend) a job's labels to the label printer."""
+    job, spec = _job(conn, job_id)
+    settings = get_settings(conn)
+    if not thermal.config(settings)["enabled"]:
+        return redirect(request, f"/labels/job/{job_id}", "⚠️ Turn on the label printer in Settings first")
+    return redirect(request, f"/labels/job/{job_id}", _send(spec["labels"], settings))
+
+
+@router.get("/labels/job/{job_id:int}/preview/{index:int}.png")
+def labels_job_preview(job_id: int, index: int, conn=Depends(get_db)):
+    """One label as the label printer will print it, with the current settings."""
+    _, spec = _job(conn, job_id)
+    if not 0 <= index < len(spec["labels"]):
+        raise HTTPException(404)
+    img = thermal.render(spec["labels"][index], thermal.config(get_settings(conn)))
+    return Response(thermal.preview_png(img), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/labels/job/{job_id:int}.pdf")
 def labels_pdf(job_id: int, conn=Depends(get_db)):
-    job = conn.execute("SELECT * FROM label_jobs WHERE id=?", (job_id,)).fetchone()
-    if job is None:
+    _, spec = _job(conn, job_id)
+    if spec["output"] != "sheet":
         raise HTTPException(404)
-    spec = json.loads(job["spec"])
     pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"])
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="labels-{job_id}.pdf"'})

@@ -1,6 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Labels ready · Address Book{% endblock %}
 {% block content %}
+{% if spec.output == 'thermal' %}
+<h1>Label printer 🖨️</h1>
+<div class="card">
+  <p><b>{{ job.description }}</b><br>
+  {{ spec.labels | length }} label{{ 's' if spec.labels | length != 1 }}, {{ job.created_at | when }}.</p>
+  {% if thermal.enabled %}
+  <form method="post" action="{{ base }}/labels/job/{{ job.id }}/thermal" class="actions">
+    <button class="btn">🖨️ Print again</button>
+  </form>
+  {% else %}
+  <p class="muted">The label printer is turned off in <a href="{{ base }}/settings#thermal">Settings</a>.</p>
+  {% endif %}
+  <p class="muted">How the label{{ 's' if spec.labels | length != 1 }} print{{ '' if spec.labels | length != 1 else 's' }} with the current settings{% if spec.labels | length > previews %} (first {{ previews }} of {{ spec.labels | length }}){% endif %}:</p>
+  {% for i in range(previews) %}
+  <img class="thermal-preview" src="{{ base }}/labels/job/{{ job.id }}/preview/{{ i }}.png" alt="Label {{ i + 1 }} preview" loading="lazy">
+  {% endfor %}
+  <p class="muted">If the text sits too high, low or to one side, adjust the offsets in <a href="{{ base }}/settings#thermal">label printer settings</a>, then print again.</p>
+</div>
+{% else %}
 {% set pdf = base ~ '/labels/job/' ~ job.id ~ '.pdf' %}
 <h1>Labels ready ✓</h1>
 <div class="card" data-pdf="{{ pdf }}" data-filename="labels-{{ job.id }}.pdf">
@@ -16,5 +35,11 @@
   <p class="muted">If the text sits too high, low or to one side, adjust the offsets in <a href="{{ base }}/settings#labels">label settings</a>.</p>
   <p class="muted"><small>Buttons not working? <a href="{{ pdf }}" target="_blank" rel="noopener">Open the PDF in a new tab</a>, then print or download it from there.</small></p>
 </div>
+{% if thermal.enabled %}
+<form method="post" action="{{ base }}/labels/job/{{ job.id }}/thermal" style="margin-bottom:12px">
+  <button class="small">🖨️ Print these on the label printer instead</button>
+</form>
+{% endif %}
+{% endif %}
 <p><a href="{{ base }}/labels">‹ More labels</a> · <a href="{{ base }}/christmas">Christmas ›</a></p>
 {% endblock %}

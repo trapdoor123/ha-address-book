@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- **Label printer.** Address labels can now go straight to a thermal label printer, over USB or the network, from every place labels are printed (households, birthdays, anniversaries, Christmas, More → Print labels)
+  - Works with printers that speak **TSPL** (Jadens, Rollo, TSC, Xprinter and most 4-inch shipping-label printers); its commands were checked on a Jadens JD-168BT. **ZPL** (Zebra) is included but not yet tried on a real printer
+  - Settings → **Label printer**: USB printer or IP address and port, printer language, label size and gap, resolution, nudge right / down, darkness, upside down, and **Save and print a test label**
+  - The Print labels page asks **Label printer** or **Label sheet (PDF)** and remembers your choice. Printing on the label printer doesn't move the sheet's start position
+  - The labels page shows a preview of how each label prints, and **Print again** resends them. A PDF sheet can be sent to the label printer too
+  - If the printer can't be reached, the message says so (in amber) and nothing else changes
+  - The add-on now asks Home Assistant for USB access (`usb: true`), so it can use `/dev/usb/lp*`
 - **Backups**: Home Assistant now stops the add-on for the few seconds a backup takes (`backup: cold`), so the database is always saved in a consistent state
 
 ## 0.1.23

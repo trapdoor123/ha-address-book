@@ -229,6 +229,22 @@ DEFAULT_SETTINGS = {
     "bank_holidays_fetched": "",
     "posting_dates_last_check": "",
     "posting_dates_status": "",
+    # Thermal label printer (spec §7)
+    "label_output": "",
+    "thermal_enabled": False,
+    "thermal_transport": "usb",
+    "thermal_device": "/dev/usb/lp0",
+    "thermal_host": "",
+    "thermal_port": 9100,
+    "thermal_language": "tspl",
+    "thermal_width_mm": 102.0,
+    "thermal_height_mm": 51.0,
+    "thermal_gap_mm": 3.0,
+    "thermal_dpi": 203,
+    "thermal_offset_x": 0.0,
+    "thermal_offset_y": 0.0,
+    "thermal_density": 8,
+    "thermal_upside_down": False,
 }
 
 

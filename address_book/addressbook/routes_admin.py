@@ -4,10 +4,11 @@ from __future__ import annotations
 import math
 from datetime import date
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import audit, backup, ha, history, labels, posting
+from . import audit, backup, ha, history, labels, posting, thermal
 from .db import get_settings, set_setting, transaction
 from .textutil import validate_iso_date
 from .web import current_user, get_db, read_upload, redirect, render, safe_redirect_path
@@ -130,8 +131,11 @@ def bin_empty(request: Request, conn=Depends(get_db)):
 @router.get("/settings")
 def settings_view(request: Request, conn=Depends(get_db)):
     year = date.today().year
-    return render(request, "settings.html", s=get_settings(conn), year=year,
-                  dates=posting.get_dates(conn, year), layouts=labels.LAYOUTS, ha_available=ha.available())
+    s = get_settings(conn)
+    return render(request, "settings.html", s=s, year=year,
+                  dates=posting.get_dates(conn, year), layouts=labels.LAYOUTS, ha_available=ha.available(),
+                  t=thermal.config(s), usb_printers=thermal.usb_devices(), languages=thermal.LANGUAGES,
+                  dpis=thermal.DPIS)
 
 
 def _float(v, default=0.0, lo: float = -50.0, hi: float = 50.0) -> float:
@@ -179,6 +183,8 @@ async def settings_save(request: Request, conn=Depends(get_db)):
             div = form.get("bank_holiday_division")
             if div in ("england-and-wales", "scotland", "northern-ireland"):
                 set_setting(conn, "bank_holiday_division", div)
+        elif section == "thermal":
+            _save_thermal(conn, form, s)
         elif section == "notify":
             valid = []
             for raw in (form.get("notify_targets") or "").split(","):
@@ -194,6 +200,47 @@ async def settings_save(request: Request, conn=Depends(get_db)):
         return redirect(request, "/settings",
                         "Settings saved (ignored invalid notify service name(s); use lowercase letters, digits and underscores)")
     return redirect(request, "/settings", "Settings saved")
+
+
+def _save_thermal(conn, form, s: dict) -> None:
+    set_setting(conn, "thermal_enabled", bool(form.get("thermal_enabled")))
+    if form.get("thermal_transport") in thermal.TRANSPORTS:
+        set_setting(conn, "thermal_transport", form.get("thermal_transport"))
+    device = (form.get("thermal_device") or "").strip()
+    if thermal.DEVICE_RE.match(device):
+        set_setting(conn, "thermal_device", device)
+    host = (form.get("thermal_host") or "").strip()
+    if not host or thermal.valid_host(host):
+        set_setting(conn, "thermal_host", host)
+    set_setting(conn, "thermal_port", _int(form.get("thermal_port"), s["thermal_port"], 1, 65535))
+    if form.get("thermal_language") in thermal.LANGUAGES:
+        set_setting(conn, "thermal_language", form.get("thermal_language"))
+    set_setting(conn, "thermal_width_mm", _float(form.get("thermal_width_mm"), s["thermal_width_mm"], 20, 120))
+    set_setting(conn, "thermal_height_mm", _float(form.get("thermal_height_mm"), s["thermal_height_mm"], 10, 300))
+    set_setting(conn, "thermal_gap_mm", _float(form.get("thermal_gap_mm"), s["thermal_gap_mm"], 0, 10))
+    dpi = _int(form.get("thermal_dpi"), s["thermal_dpi"])
+    if dpi in thermal.DPIS:
+        set_setting(conn, "thermal_dpi", dpi)
+    set_setting(conn, "thermal_offset_x", _float(form.get("thermal_offset_x"), s["thermal_offset_x"], -20, 20))
+    set_setting(conn, "thermal_offset_y", _float(form.get("thermal_offset_y"), s["thermal_offset_y"], -20, 20))
+    set_setting(conn, "thermal_density", _int(form.get("thermal_density"), s["thermal_density"], 0, 15))
+    set_setting(conn, "thermal_upside_down", bool(form.get("thermal_upside_down")))
+
+
+@router.post("/settings/thermal-test")
+async def thermal_test(request: Request, conn=Depends(get_db)):
+    """Save the label printer settings, then print a test label with them."""
+    form = await request.form()
+    with transaction(conn):
+        _save_thermal(conn, form, get_settings(conn))
+    s = get_settings(conn)
+    if not s["thermal_enabled"]:
+        return redirect(request, "/settings#thermal", "Settings saved. Tick “Use a label printer” to print a test label")
+    try:
+        await run_in_threadpool(thermal.print_test, s)
+    except thermal.PrinterError as exc:
+        return redirect(request, "/settings#thermal", f"⚠️ Settings saved, but the test label wasn't printed: {exc}")
+    return redirect(request, "/settings#thermal", "Settings saved and a test label sent. The box should sit evenly inside the label")
 
 
 @router.post("/settings/notify-test")

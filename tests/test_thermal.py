@@ -1,0 +1,298 @@
+"""Thermal label printing: rendering, TSPL/ZPL encoding, transports and the web flow (made-up data)."""
+import re
+import socket
+import threading
+import time
+from datetime import date
+
+import pytest
+
+from conftest import import_sample
+
+
+def _cfg(**over):
+    from addressbook import thermal
+    from addressbook.db import DEFAULT_SETTINGS
+    s = dict(DEFAULT_SETTINGS)
+    s.update(over)
+    return thermal.config(s)
+
+
+def _household(client, conn, label="Mr T Thermal", surname="Thermal"):
+    client.post("/households/new", data={"label_name": label, "surname": surname, "line1": "7 Gap Lane",
+                                         "town": "Testville", "postcode": "AB1 2DE"})
+    return conn.execute("SELECT id FROM households WHERE surname=?", (surname,)).fetchone()[0]
+
+
+def _enable(client, **extra):
+    data = {"section": "thermal", "thermal_enabled": "1", "thermal_transport": "usb",
+            "thermal_device": "/dev/usb/lp0", "thermal_language": "tspl", "thermal_width_mm": "102",
+            "thermal_height_mm": "51", "thermal_gap_mm": "3", "thermal_dpi": "203", "thermal_offset_x": "0",
+            "thermal_offset_y": "0", "thermal_density": "8", "thermal_port": "9100"}
+    data.update(extra)
+    return client.post("/settings", data=data)
+
+
+@pytest.fixture()
+def sent(monkeypatch):
+    """Capture what would be sent to the printer."""
+    from addressbook import thermal
+    jobs = []
+    monkeypatch.setattr(thermal, "send", lambda data, cfg: jobs.append((data, cfg)))
+    return jobs
+
+
+# ---------------------------------------------------------------- units
+def test_config_is_bounded():
+    c = _cfg(thermal_width_mm=float("nan"), thermal_height_mm=9999, thermal_gap_mm=-4, thermal_dpi=999,
+             thermal_device="/etc/passwd", thermal_language="pcl", thermal_transport="carrier-pigeon",
+             thermal_density=99, thermal_port="x", thermal_offset_x=-500)
+    assert c["width_mm"] == 102.0 and c["height_mm"] == 300 and c["gap_mm"] == 0
+    assert c["dpi"] == 203 and c["device"] == "/dev/usb/lp0" and c["language"] == "tspl"
+    assert c["transport"] == "usb" and c["density"] == 15 and c["port"] == 9100 and c["offset_x"] == -20
+    assert c["size_text"] == "102 × 300 mm"
+
+
+def test_render_size_polarity_and_fit():
+    from addressbook import thermal
+    cfg = _cfg()
+    img = thermal.render(["Mr & Mrs J Bloggs", "1 High Street", "Testville", "AB1 2DE"], cfg)
+    assert img.mode == "1" and img.width % 8 == 0 and img.width >= 815 and img.height == 408
+    raw = img.tobytes()
+    assert raw[0] == 0xFF  # corner is white: 1 bits = white, so black prints as 0 (TSPL)
+    assert any(b != 0xFF for b in raw)  # some text was drawn
+    # a line far too long for the label is shortened, not dropped or overflowing
+    long_img = thermal.render(["X" * 300, "1 Road"], cfg)
+    assert long_img.size == img.size
+    # 300 dpi scales the image
+    assert thermal.render(["A"], _cfg(thermal_dpi=300)).height == round(51 / 25.4 * 300)
+
+
+def test_offsets_move_the_text():
+    from addressbook import thermal
+    a = thermal.render(["Mr A"], _cfg())
+    b = thermal.render(["Mr A"], _cfg(thermal_offset_x=5.0))
+    first_black = lambda im: min(x for x in range(im.width) for y in range(im.height) if im.getpixel((x, y)) == 0)
+    assert first_black(b) - first_black(a) == thermal.dots(5.0, 203)
+
+
+def test_encode_tspl():
+    from addressbook import thermal
+    cfg = _cfg()
+    job = thermal.build_job([["Mr A", "1 Road"], ["Mrs B", "2 Road"]], cfg)
+    assert job.startswith(b"SIZE 102 mm,51 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1,0\r\nREFERENCE 0,0\r\nDENSITY 8\r\n")
+    assert job.count(b"CLS\r\n") == 2 and job.count(b"\r\nPRINT 1,1\r\n") == 2
+    m = re.search(rb"BITMAP 0,0,(\d+),(\d+),0,", job)
+    wb, h = int(m.group(1)), int(m.group(2))
+    assert wb == 102 and h == 408
+    start = m.end()
+    assert job[start + wb * h:start + wb * h + 2] == b"\r\n"  # exactly wb*h bitmap bytes
+    assert b"DIRECTION 0,0" in thermal.build_job([["A"]], _cfg(thermal_upside_down=True))
+
+
+def test_encode_zpl():
+    from addressbook import thermal
+    cfg = _cfg(thermal_language="zpl", thermal_density=10)
+    job = thermal.build_job([["Mr A"]], cfg).decode()
+    assert job.startswith("^XA\n^PW816\n^LL408\n") and job.rstrip().endswith("^XZ") and "~SD20" in job
+    total, wb, data = re.search(r"\^GFA,(\d+),\d+,(\d+),([0-9A-F]+)\^FS", job).groups()
+    assert int(total) == int(wb) * 408 and len(data) == 2 * int(total)
+    assert data.startswith("00")  # white is 0 in ZPL (inverted from the image)
+
+
+def test_network_transport_sends_everything():
+    from addressbook import thermal
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    got = bytearray()
+
+    def serve():
+        c, _ = srv.accept()
+        while chunk := c.recv(65536):
+            got.extend(chunk)
+        c.close()
+    t = threading.Thread(target=serve)
+    t.start()
+    data = thermal.build_job([["Mr A", "1 Road"]] * 3, _cfg())
+    thermal.send(data, _cfg(thermal_transport="network", thermal_host="127.0.0.1",
+                            thermal_port=srv.getsockname()[1]))
+    t.join(5)
+    srv.close()
+    assert bytes(got) == data
+
+
+def test_network_needs_a_valid_host():
+    from addressbook import thermal
+    with pytest.raises(thermal.PrinterError, match="IP address"):
+        thermal.send(b"x", _cfg(thermal_transport="network", thermal_host=""))
+    with pytest.raises(thermal.PrinterError, match="IP address"):
+        thermal.send(b"x", _cfg(thermal_transport="network", thermal_host="bad host; rm"))
+    assert thermal.valid_host("192.168.1.50") and thermal.valid_host("printer.local")
+    assert not thermal.valid_host("a..b") and not thermal.valid_host("-x")
+
+
+def test_usb_transport_writes_the_device(tmp_path, monkeypatch):
+    from addressbook import thermal
+    dev = tmp_path / "lp0"
+    dev.write_bytes(b"")
+    monkeypatch.setattr(thermal, "DEVICE_RE", re.compile(r".*"))
+    data = bytes(range(256)) * 1000
+    thermal.send(data, {**_cfg(), "device": str(dev)})
+    assert dev.read_bytes() == data
+    with pytest.raises(thermal.PrinterError, match="No printer at"):
+        thermal.send(b"x", {**_cfg(), "device": str(tmp_path / "missing" / "lp9")})
+
+
+def test_usb_device_path_is_checked():
+    from addressbook import thermal
+    with pytest.raises(thermal.PrinterError, match="Pick the USB printer"):
+        thermal.send(b"x", {**_cfg(), "device": "/etc/passwd"})
+
+
+def test_stuck_printer_times_out(monkeypatch):
+    from addressbook import thermal
+    monkeypatch.setattr(thermal, "SEND_TIMEOUT", 0.2)
+    with pytest.raises(thermal.PrinterError, match="didn't take the job"):
+        thermal._with_timeout(lambda: time.sleep(2), "/dev/usb/lp0")
+
+
+# ---------------------------------------------------------------- web
+def test_settings_save_and_validate(client, conn):
+    from addressbook.db import get_settings
+    page = client.get("/settings").text
+    assert 'id="thermal"' in page and "Use a label printer" in page
+    r = _enable(client, thermal_device="/dev/../etc/passwd", thermal_host="evil host!", thermal_port="99999",
+                thermal_language="pcl", thermal_dpi="999", thermal_width_mm="nan", thermal_density="-3",
+                thermal_transport="network")
+    assert r.status_code == 200
+    s = get_settings(conn)
+    assert s["thermal_enabled"] is True and s["thermal_device"] == "/dev/usb/lp0"
+    assert s["thermal_host"] == "" and s["thermal_port"] == 65535 and s["thermal_language"] == "tspl"
+    assert s["thermal_dpi"] == 203 and s["thermal_width_mm"] == 102.0 and s["thermal_density"] == 0
+    assert s["thermal_transport"] == "network"
+    _enable(client, thermal_device="/dev/usb/lp1", thermal_host="192.168.1.50", thermal_language="zpl")
+    s = get_settings(conn)
+    assert s["thermal_device"] == "/dev/usb/lp1" and s["thermal_host"] == "192.168.1.50"
+    assert s["thermal_language"] == "zpl"
+
+
+def test_test_label_route(client, conn, sent, monkeypatch):
+    r = client.post("/settings/thermal-test", data={"section": "thermal"}, follow_redirects=False)
+    assert r.headers["location"].endswith("#thermal") and "Tick" in r.headers["location"].replace("+", " ")
+    assert sent == []
+    r = client.post("/settings/thermal-test", data={**{"thermal_enabled": "1", "thermal_width_mm": "102",
+                                                     "thermal_height_mm": "38"}}, follow_redirects=False)
+    assert "test+label+sent" in r.headers["location"] and len(sent) == 1
+    data, cfg = sent[0]
+    assert data.startswith(b"SIZE 102 mm,38 mm") and cfg["height_mm"] == 38
+
+    from addressbook import thermal
+
+    def broken(data, cfg):
+        raise thermal.PrinterError("No printer at /dev/usb/lp0.")
+    monkeypatch.setattr(thermal, "send", broken)
+    r = client.post("/settings/thermal-test", data={"thermal_enabled": "1"}, follow_redirects=False)
+    assert "wasn%27t+printed" in r.headers["location"] and r.headers["location"].endswith("#thermal")
+
+
+def test_prepare_page_offers_printer_only_when_enabled(client, conn):
+    hid = _household(client, conn)
+    page = client.get(f"/labels/prepare?items=h:{hid}").text
+    assert 'name="output" value="sheet"' in page and "Label printer" not in page and "Make the PDF" in page
+    _enable(client)
+    page = client.get(f"/labels/prepare?items=h:{hid}").text
+    assert 'value="thermal" checked' in page and "Print the labels" in page and "102 × 51 mm labels" in page
+
+
+def test_print_job_on_the_label_printer(client, conn, sent):
+    from addressbook.db import get_setting
+    hid = _household(client, conn)
+    _enable(client)
+    before = get_setting(conn, "next_label_position")
+    r = client.post("/labels/create", data={"count": "1", "output": "thermal", "title": "Birthday: Test",
+                                            "item_0": f"h:{hid}", "include_0": "1"})
+    assert "Sent 1 label to the label printer" in r.text and "Print again" in r.text
+    assert len(sent) == 1 and sent[0][0].count(b"PRINT 1,1") == 1
+    job = conn.execute("SELECT * FROM label_jobs ORDER BY id DESC").fetchone()
+    assert job["description"] == "Label printer: Birthday: Test: 1 label"
+    assert get_setting(conn, "next_label_position") == before  # the sheet position is untouched
+    assert get_setting(conn, "label_output") == "thermal"
+    png = client.get(f"/labels/job/{job['id']}/preview/0.png")
+    assert png.headers["content-type"] == "image/png" and png.content.startswith(b"\x89PNG")
+    assert client.get(f"/labels/job/{job['id']}/preview/1.png").status_code == 404
+    assert client.get(f"/labels/job/{job['id']}.pdf").status_code == 404
+    r = client.post(f"/labels/job/{job['id']}/thermal")
+    assert "Sent 1 label" in r.text and len(sent) == 2
+
+
+def test_printer_errors_are_shown_and_can_be_retried(client, conn, monkeypatch):
+    from addressbook import thermal
+    hid = _household(client, conn)
+    _enable(client)
+
+    def broken(data, cfg):
+        raise thermal.PrinterError("No printer at /dev/usb/lp0.")
+    monkeypatch.setattr(thermal, "send", broken)
+    r = client.post("/labels/create", data={"count": "1", "output": "thermal", "item_0": f"h:{hid}",
+                                            "include_0": "1"})
+    assert "Not printed: No printer at /dev/usb/lp0." in r.text and "Print again" in r.text
+
+
+def test_sheet_jobs_still_work_and_can_go_to_the_printer(client, conn, sent):
+    hid = _household(client, conn)
+    _enable(client)
+    r = client.post("/labels/create", data={"count": "1", "output": "sheet", "start": "2", "layout": "avery_j8163",
+                                            "item_0": f"h:{hid}", "include_0": "1"})
+    assert "data-pdf=" in r.text and "Print these on the label printer instead" in r.text and sent == []
+    job = re.search(r"/labels/job/(\d+)\.pdf", r.text).group(1)
+    assert client.get(f"/labels/job/{job}.pdf").content.startswith(b"%PDF")
+    r = client.post(f"/labels/job/{job}/thermal")
+    assert "Sent 1 label" in r.text and len(sent) == 1
+
+
+def test_old_jobs_without_output_and_disabled_printer(client, conn, sent):
+    import json
+    hid = _household(client, conn)
+    conn.execute("INSERT INTO label_jobs(created_at, description, spec) VALUES('2026-01-01T00:00:00+00:00','Old',?)",
+                 (json.dumps({"layout": "avery_j8163", "start": 1, "offset_x": 0, "offset_y": 0,
+                              "labels": [["Mr A", "1 Road"]]}),))
+    jid = conn.execute("SELECT MAX(id) FROM label_jobs").fetchone()[0]
+    page = client.get(f"/labels/job/{jid}").text
+    assert "data-pdf=" in page and "label printer instead" not in page
+    assert client.get(f"/labels/job/{jid}.pdf").content.startswith(b"%PDF")
+    # thermal output is refused while the printer is switched off
+    r = client.post("/labels/create", data={"count": "1", "output": "thermal", "item_0": f"h:{hid}",
+                                            "include_0": "1"})
+    assert "data-pdf=" in r.text and sent == []
+    r = client.post(f"/labels/job/{jid}/thermal")
+    assert "Turn on the label printer" in r.text and sent == []
+
+
+def test_christmas_labels_on_the_printer_mark_recipients(client, conn, sent):
+    import_sample(client)
+    _enable(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    loc = client.post(f"/christmas/{year}/labels", follow_redirects=False).headers["location"]
+    page = client.get(loc).text
+    count = int(re.search(r'name="count" value="(\d+)"', page).group(1))
+    data = {"count": str(count), "output": "thermal", "title": "Xmas"}
+    for i in range(count):
+        data[f"item_{i}"] = re.search(rf'name="item_{i}" value="([^"]+)"', page).group(1)
+        data[f"include_{i}"] = "1"
+    r = client.post("/labels/create", data=data)
+    assert f"Sent {count} label" in r.text
+    assert sent[0][0].count(b"PRINT 1,1") == count
+    printed = conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE label_printed=1").fetchone()[0]
+    assert printed == count
+    # the "printed" ticks are one batch, and undoing it clears them all
+    batch = conn.execute("SELECT id FROM batches WHERE label LIKE 'Printed %' ORDER BY id DESC").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE label_printed=1").fetchone()[0] == 0
+
+
+def test_redirect_keeps_fragment_after_query(client):
+    r = client.post("/settings/thermal-test", data={}, follow_redirects=False)
+    loc = r.headers["location"]
+    assert loc.index("?msg=") < loc.index("#thermal")

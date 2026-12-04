@@ -1,0 +1,291 @@
+"""Thermal label printers: render → encode → send (spec §7).
+
+Each label is drawn once as a 1-bit image at the printer's resolution, then
+encoded in the printer's language (TSPL or ZPL) and sent over USB (the
+kernel's /dev/usb/lp* device) or the network (raw TCP, usually port 9100).
+"""
+from __future__ import annotations
+
+import ipaddress
+import os
+import re
+import socket
+import threading
+from glob import glob
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .db import DEFAULT_SETTINGS
+from .labels import _safe
+
+LANGUAGES = {
+    "tspl": "TSPL (Jadens, Rollo, TSC, Xprinter and most 4-inch printers)",
+    "zpl": "ZPL (Zebra and compatibles; not yet tried on a real printer)",
+}
+TRANSPORTS = ("usb", "network")
+DPIS = (203, 300)
+DEVICE_RE = re.compile(r"^/dev/usb/lp[0-9]{1,2}$")
+HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+
+MAX_PT, MIN_PT = 14.0, 7.0
+PAD_X_MM, PAD_Y_MM = 4.0, 3.0
+SEND_TIMEOUT = 20.0
+
+_FONT_PATH = None
+try:  # ReportLab ships Bitstream Vera, so no system fonts are needed
+    import reportlab
+    _candidate = os.path.join(os.path.dirname(reportlab.__file__), "fonts", "Vera.ttf")
+    if os.path.exists(_candidate):
+        _FONT_PATH = _candidate
+except ImportError:  # pragma: no cover
+    pass
+
+
+class PrinterError(Exception):
+    """A label job couldn't be sent; the message is shown to the user."""
+
+
+# ---------------------------------------------------------------- settings
+def config(settings: dict) -> dict:
+    """The thermal printer settings, bounded and with safe fallbacks."""
+    def num(key, lo, hi):
+        try:
+            v = float(settings.get(key))
+        except (TypeError, ValueError):
+            return float(DEFAULTS[key])
+        if v != v:  # NaN
+            return float(DEFAULTS[key])
+        return max(lo, min(hi, v))
+    return {
+        "enabled": bool(settings.get("thermal_enabled")),
+        "transport": settings.get("thermal_transport") if settings.get("thermal_transport") in TRANSPORTS else "usb",
+        "device": settings.get("thermal_device") if DEVICE_RE.match(str(settings.get("thermal_device") or "")) else "/dev/usb/lp0",
+        "host": str(settings.get("thermal_host") or ""),
+        "port": int(num("thermal_port", 1, 65535)),
+        "language": settings.get("thermal_language") if settings.get("thermal_language") in LANGUAGES else "tspl",
+        "width_mm": num("thermal_width_mm", 20, 120),
+        "height_mm": num("thermal_height_mm", 10, 300),
+        "gap_mm": num("thermal_gap_mm", 0, 10),
+        "dpi": settings.get("thermal_dpi") if settings.get("thermal_dpi") in DPIS else 203,
+        "offset_x": num("thermal_offset_x", -20, 20),
+        "offset_y": num("thermal_offset_y", -20, 20),
+        "density": int(num("thermal_density", 0, 15)),
+        "upside_down": bool(settings.get("thermal_upside_down")),
+    } | {"size_text": f"{_num(num('thermal_width_mm', 20, 120))} × {_num(num('thermal_height_mm', 10, 300))} mm"}
+
+
+DEFAULTS = {k: v for k, v in DEFAULT_SETTINGS.items() if k.startswith("thermal_")}
+
+
+def valid_host(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return bool(HOST_RE.match(host))
+
+
+# ---------------------------------------------------------------- render
+def dots(mm: float, dpi: int) -> int:
+    return int(round(mm / 25.4 * dpi))
+
+
+def _font(px: int):
+    if _FONT_PATH:
+        return ImageFont.truetype(_FONT_PATH, px)
+    return ImageFont.load_default(px)
+
+
+def _fit(lines: list[str], width_px: int, height_px: int, dpi: int):
+    """Largest font that fits; at the smallest size, drop lines and end long ones with '…'."""
+    pt = MAX_PT
+    while pt >= MIN_PT:
+        px = max(6, round(pt * dpi / 72))
+        font = _font(px)
+        if len(lines) * px * 1.18 <= height_px and all(font.getlength(l) <= width_px for l in lines):
+            return font, px, lines
+        pt -= 0.5
+    px = max(6, round(MIN_PT * dpi / 72))
+    font = _font(px)
+    max_lines = max(1, int(height_px // (px * 1.18)))
+    out = []
+    for line in lines[:max_lines]:
+        if font.getlength(line) <= width_px:
+            out.append(line)
+            continue
+        while line and font.getlength(line + "…") > width_px:
+            line = line[:-1]
+        out.append((line + "…") if line else "")
+    return font, px, out
+
+
+def render(lines: list[str], cfg: dict, outline: bool = False) -> Image.Image:
+    """One label as a 1-bit image (black = 0), as wide as the label rounded up to whole bytes."""
+    dpi = cfg["dpi"]
+    w = dots(cfg["width_mm"], dpi)
+    w = (w + 7) // 8 * 8
+    h = dots(cfg["height_mm"], dpi)
+    img = Image.new("1", (w, h), 1)
+    draw = ImageDraw.Draw(img)
+    ox, oy = dots(cfg["offset_x"], dpi), dots(cfg["offset_y"], dpi)
+    if outline:
+        m = dots(2, dpi)
+        draw.rectangle([m + ox, m + oy, w - 1 - m + ox, h - 1 - m + oy], outline=0, width=max(2, dpi // 100))
+    pad_x, pad_y = dots(PAD_X_MM, dpi), dots(PAD_Y_MM, dpi)
+    clean = [_safe(l) for l in lines if l and l.strip()]
+    font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y, dpi)
+    leading = px * 1.18
+    y = (h - leading * len(clean)) / 2 + oy
+    for line in clean:
+        draw.text((pad_x + ox, y), line, font=font, fill=0, anchor="la")
+        y += leading
+    return img
+
+
+def preview_png(img: Image.Image) -> bytes:
+    import io
+    buf = io.BytesIO()
+    img.convert("L").save(buf, "PNG")
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- encode
+def _num(v: float) -> str:
+    return f"{v:.1f}".rstrip("0").rstrip(".")
+
+
+def encode_tspl(images: list[Image.Image], cfg: dict) -> bytes:
+    """TSPL: plain (uncompressed) BITMAP, where a 0 bit prints black. Checked on a Jadens JD-168BT."""
+    head = (f"SIZE {_num(cfg['width_mm'])} mm,{_num(cfg['height_mm'])} mm\r\n"
+            f"GAP {_num(cfg['gap_mm'])} mm,0 mm\r\n"
+            f"DIRECTION {0 if cfg['upside_down'] else 1},0\r\n"
+            "REFERENCE 0,0\r\n"
+            f"DENSITY {cfg['density']}\r\n").encode()
+    out = [head]
+    for img in images:
+        wb, h = img.width // 8, img.height
+        out.append(b"CLS\r\n" + f"BITMAP 0,0,{wb},{h},0,".encode() + img.tobytes() + b"\r\nPRINT 1,1\r\n")
+    return b"".join(out)
+
+
+def encode_zpl(images: list[Image.Image], cfg: dict) -> bytes:
+    """ZPL: the image as a ^GFA graphic field, where a 1 bit prints black."""
+    out = []
+    for img in images:
+        wb, h = img.width // 8, img.height
+        data = bytes(b ^ 0xFF for b in img.tobytes())
+        total = wb * h
+        out.append(("^XA\n"
+                    f"^PW{img.width}\n^LL{h}\n^LH0,0\n"
+                    f"{'^POI' if cfg['upside_down'] else '^PON'}\n"
+                    f"~SD{min(30, cfg['density'] * 2):02d}\n"
+                    f"^FO0,0^GFA,{total},{total},{wb},{data.hex().upper()}^FS\n"
+                    "^PQ1\n^XZ\n").encode())
+    return b"".join(out)
+
+
+ENCODERS = {"tspl": encode_tspl, "zpl": encode_zpl}
+
+
+def build_job(blocks: list[list[str]], cfg: dict) -> bytes:
+    return ENCODERS[cfg["language"]]([render(b, cfg) for b in blocks], cfg)
+
+
+# ---------------------------------------------------------------- transport
+def usb_devices() -> list[dict]:
+    """USB printers the kernel has found (/dev/usb/lp*), with names where sysfs has them."""
+    found = []
+    for path in sorted(glob("/dev/usb/lp*")):
+        if not DEVICE_RE.match(path):
+            continue
+        name = os.path.basename(path)
+        desc = ""
+        try:
+            base = os.path.realpath(f"/sys/class/usbmisc/{name}/device/..")
+            def read(f):
+                with open(os.path.join(base, f)) as fh:
+                    return fh.read().strip()
+            ids = f"{read('idVendor')}:{read('idProduct')}"
+            parts = []
+            for f in ("manufacturer", "product"):
+                try:
+                    parts.append(read(f))
+                except OSError:
+                    pass
+            desc = " ".join(p for p in parts if p) or ids
+            desc = f"{desc} ({ids})" if parts else ids
+        except OSError:
+            pass
+        found.append({"path": path, "desc": desc})
+    return found
+
+
+def _with_timeout(fn, what: str) -> None:
+    result: dict = {}
+
+    def run():
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 - reported to the user below
+            result["error"] = exc
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(SEND_TIMEOUT)
+    if t.is_alive():
+        raise PrinterError(f"The printer didn't take the job within {int(SEND_TIMEOUT)} seconds. "
+                           f"Check it's switched on, has labels and isn't showing an error, then try again.")
+    if "error" in result:
+        exc = result["error"]
+        if isinstance(exc, FileNotFoundError):
+            raise PrinterError(f"No printer at {what}. Check it's plugged in, switched on and passed through "
+                               "to Home Assistant, then pick it again in Settings.")
+        if isinstance(exc, PermissionError):
+            raise PrinterError(f"The add-on isn't allowed to use {what}. Restart the add-on after updating it.")
+        raise PrinterError(f"Couldn't send to {what}: {exc}")
+
+
+def send(data: bytes, cfg: dict) -> None:
+    if cfg["transport"] == "network":
+        host, port = cfg["host"], cfg["port"]
+        if not host or not valid_host(host):
+            raise PrinterError("Set the printer's IP address in Settings first.")
+
+        def go():
+            with socket.create_connection((host, port), timeout=10) as s:
+                s.sendall(data)
+        _with_timeout(go, f"{host}:{port}")
+        return
+    path = cfg["device"]
+    if not DEVICE_RE.match(path):
+        raise PrinterError("Pick the USB printer in Settings first.")
+
+    def write():
+        with open(path, "wb", buffering=0) as f:
+            view = memoryview(data)
+            while view:
+                n = f.write(view[:65536])
+                view = view[n:]
+    _with_timeout(write, path)
+
+
+def print_labels(blocks: list[list[str]], settings: dict) -> int:
+    cfg = config(settings)
+    if not blocks:
+        return 0
+    send(build_job(blocks, cfg), cfg)
+    return len(blocks)
+
+
+def test_label(cfg: dict) -> list[str]:
+    return ["Test label",
+            f"{_num(cfg['width_mm'])} × {_num(cfg['height_mm'])} mm, {cfg['dpi']} dpi",
+            f"Offset right {cfg['offset_x']:+.1f} mm, down {cfg['offset_y']:+.1f} mm",
+            "The box should sit evenly",
+            "inside the label"]
+
+
+def print_test(settings: dict) -> None:
+    cfg = config(settings)
+    img = render(test_label(cfg), cfg, outline=True)
+    send(ENCODERS[cfg["language"]]([img], cfg), cfg)
