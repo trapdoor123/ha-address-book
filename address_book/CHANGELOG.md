@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9
+
+- On the Christmas list, a posted card whose address has no street or postcode yet shows **Add the address to print a label** (opening the household's address) where the **Print label** button would be
+
 ## 0.2.8
 
 - **Search as you type from any page.** Typing two or more letters in the search box at the top lists matching households underneath it (name, town and postcode); tap one to open it. With more than eight matches, **See all results** opens the full list. Enter still opens the full list, and on the Households page the list itself updates as you type
