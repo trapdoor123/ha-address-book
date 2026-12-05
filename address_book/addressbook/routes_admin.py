@@ -134,6 +134,7 @@ def settings_view(request: Request, conn=Depends(get_db)):
     s = get_settings(conn)
     return render(request, "settings.html", s=s, year=year,
                   dates=posting.get_dates(conn, year), layouts=labels.LAYOUTS, ha_available=ha.available(),
+                  fonts=labels.FONTS, sizes=labels.SIZES,
                   t=thermal.config(s), usb_printers=thermal.usb_devices(), languages=thermal.LANGUAGES,
                   dpis=thermal.DPIS)
 
@@ -173,6 +174,10 @@ async def settings_save(request: Request, conn=Depends(get_db)):
             set_setting(conn, "print_county", bool(form.get("print_county")))
             if form.get("label_layout") in labels.LAYOUTS:
                 set_setting(conn, "label_layout", form.get("label_layout"))
+            if form.get("label_font") in labels.FONTS:
+                set_setting(conn, "label_font", form.get("label_font"))
+            if form.get("label_text_size") in labels.SIZES:
+                set_setting(conn, "label_text_size", form.get("label_text_size"))
             set_setting(conn, "our_address", (form.get("our_address") or "").strip())
         elif section == "posting":
             set_setting(conn, "uk_class", "1st" if form.get("uk_class") == "1st" else "2nd")

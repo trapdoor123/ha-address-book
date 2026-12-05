@@ -49,7 +49,7 @@
   <div class="between"><label class="check" style="margin-top:0"><input type="checkbox" name="include_{{ loop.index0 }}" value="1" {{ 'checked' if printable else 'disabled' }}> Print this label</label>{% if it.by_hand %}<small class="badge corner-tag">By hand</small>{% endif %}</div>
   {% if printable %}
   <input type="text" name="name_{{ loop.index0 }}" value="{{ it.name }}" aria-label="Name on label" maxlength="200" style="margin:6px 0">
-  {% if not names_only %}<div class="label-preview address">{{ it.lines | join('\n') }}</div>{% endif %}
+  {% if not names_only %}<div class="label-preview address" style="font-family: {{ label_font_css }}">{{ it.lines | join('\n') }}</div>{% endif %}
   {% else %}
   <p class="badge amber">{{ it.name }}: no address, so it can't be printed</p>
   {% endif %}

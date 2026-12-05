@@ -237,3 +237,52 @@ def test_requirements_are_pinned_and_match_what_is_installed():
         assert any(k.lower().replace("_", "-") == name for k in pins), f"{name} isn't pinned"
     wrong = {name: (want, md.version(name)) for name, want in pins.items() if md.version(name) != want}
     assert not wrong, f"installed versions differ from requirements.txt (pinned, installed): {wrong}"
+
+
+def test_label_font_and_text_size_choices():
+    from reportlab.pdfgen import canvas
+    from addressbook import labels, thermal
+    from addressbook.db import DEFAULT_SETTINGS
+    short = ["Mr A Test", "1 Road", "Town", "AB1 2CD"]
+    # Medium (the default) is a notch below the old size; long addresses still shrink to fit.
+    assert labels.size_choice(DEFAULT_SETTINGS)["sheet"] == 11.0
+    assert labels.fit(short, 87, 32, max_size=11.0)[0] == 11.0
+    assert labels.fit(short, 87, 32, max_size=12.0)[0] == 12.0
+    assert labels.fit(["X" * 80], 87, 32, max_size=11.0)[0] < 11.0
+    assert labels.font_choice({"label_font": "nope"})["pdf"] == "Helvetica"
+    assert labels.size_choice({"label_text_size": "huge"})["name"] == "Medium"
+
+    fonts = []
+    real = canvas.Canvas.setFont
+    canvas.Canvas.setFont = lambda self, name, size, *a, **k: (fonts.append((name, size)), real(self, name, size, *a, **k))[1]
+    try:
+        assert labels.render([short], corners=["By hand"],
+                             settings={"label_font": "serif", "label_text_size": "small"}).startswith(b"%PDF")
+    finally:
+        canvas.Canvas.setFont = real
+    assert ("Times-Bold", labels.CORNER_SIZE) in fonts and ("Times-Roman", 10.0) in fonts
+
+    # The label printer uses the same letter shapes, from fonts ReportLab ships.
+    base = dict(DEFAULT_SETTINGS)
+    sans = thermal.render(short, thermal.config(base))
+    mono = thermal.render(short, thermal.config(base | {"label_font": "mono"}))
+    assert sans.size == mono.size and sans.tobytes() != mono.tobytes()
+    big = thermal.render(["Mr A Test"], thermal.config(base | {"label_text_size": "large"}))
+    small = thermal.render(["Mr A Test"], thermal.config(base | {"label_text_size": "small"}))
+    assert big.histogram()[0] > small.histogram()[0]  # more black ink at the larger size
+    assert thermal._font(20, "../../etc/passwd").getname()  # only names inside ReportLab's font folder
+
+
+def test_label_font_settings_are_saved_and_checked(client, conn):
+    from addressbook.db import get_settings
+    client.post("/settings", data={"section": "labels", "label_layout": "avery_j8163", "label_offset_x": "0",
+                                   "label_offset_y": "0", "label_font": "mono", "label_text_size": "small"})
+    s = get_settings(conn)
+    assert (s["label_font"], s["label_text_size"]) == ("mono", "small")
+    client.post("/settings", data={"section": "labels", "label_layout": "avery_j8163", "label_offset_x": "0",
+                                   "label_offset_y": "0", "label_font": "<b>", "label_text_size": "99"})
+    s = get_settings(conn)
+    assert (s["label_font"], s["label_text_size"]) == ("mono", "small")
+    page = client.get("/settings").text
+    assert 'value="mono" checked' in page and 'value="small" checked' in page and "font-sample" in page
+    assert client.get("/labels/test.pdf").content.startswith(b"%PDF")

@@ -23,6 +23,7 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
 4. **Calibrate the labels.** Go to Settings → Labels → Print a test sheet.
    - Print it on plain A4 at **Actual size / 100%**, then hold it against a J8163 sheet.
    - If the text isn't centred, nudge the offsets and test again.
+   - **Font** (Sans serif, Serif or Typewriter) and **Text size** (Small, Medium or Large) are set there too, with a sample. The size is the largest used; long names and addresses shrink to fit. Both apply to label sheets and the label printer.
 
 Everything you do is recorded in **History** with your Home Assistant name, and any change can be undone. Each import counts as a single change, so you can undo all of it and import again.
 

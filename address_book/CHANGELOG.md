@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5
+
+- **Label text is a notch smaller** by default, and now adjustable: Settings → Labels has **Text size** (Small, **Medium**, Large; Large is the old size) and **Font** (**Sans serif**, Serif, Typewriter), with a sample. The size is the largest used; long addresses still shrink to fit
+- Both apply to label sheets and the label printer, which now uses the same letter shapes as the sheets (fonts that come with ReportLab, so nothing extra to install)
+
 ## 0.2.4
 
 - **Print labels again.** If a sheet goes wrong, **Need to print labels again?** on the Christmas page marks this year's printed labels as not printed (posted, by hand, or all), so the print buttons pick them up again. Only the label marks change: written, sent and received ticks stay as they are. It's one change in History, so it can be undone

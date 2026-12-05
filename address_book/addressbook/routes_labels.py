@@ -84,7 +84,7 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
     any_hand = any(r["by_hand"] for r in resolved)
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
-                  any_hand=any_hand,
+                  any_hand=any_hand, label_font_css=labels.font_choice(settings)["css"],
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 
@@ -210,7 +210,7 @@ def labels_pdf(job_id: int, conn=Depends(get_db)):
     if spec["output"] != "sheet":
         raise HTTPException(404)
     pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"],
-                        corners=spec["corners"])
+                        corners=spec["corners"], settings=get_settings(conn))
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="labels-{job_id}.pdf"'})
 
@@ -218,6 +218,6 @@ def labels_pdf(job_id: int, conn=Depends(get_db)):
 @router.get("/labels/test.pdf")
 def labels_test(conn=Depends(get_db)):
     s = get_settings(conn)
-    pdf = labels.test_sheet(s["label_layout"], s["label_offset_x"], s["label_offset_y"])
+    pdf = labels.test_sheet(s["label_layout"], s["label_offset_x"], s["label_offset_y"], settings=s)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": 'inline; filename="label-test.pdf"'})
