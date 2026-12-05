@@ -802,3 +802,18 @@ def test_header_search_suggestions(client, conn):
     data = client.get("/search/suggest?q=sampleton").json()
     assert data["total"] == 10 and len(data["results"]) == 8
     assert "data-suggest" in client.get("/").text
+
+
+def test_posted_card_without_a_full_address_offers_to_add_it(client, conn):
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    rid, hid = conn.execute("SELECT r.id, r.household_id FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+                            " WHERE m.year=? AND r.method='post' LIMIT 1", (year,)).fetchone()
+    conn.execute("UPDATE addresses SET line1='', line2='', postcode='', town='Utrecht', country='Netherlands'"
+                 " WHERE household_id=?", (hid,))
+    conn.commit()
+    page = client.get(f"/christmas/{year}?show=all").text
+    row = page[page.index(f"/christmas/r/{rid}/") - 3000:page.index(f"/christmas/r/{rid}/")]
+    assert f'href="/households/{hid}/edit">✏️ Add the address to print a label' in row
+    assert f"items=r%3A{rid}&" not in page

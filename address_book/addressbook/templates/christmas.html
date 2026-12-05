@@ -77,6 +77,8 @@
       {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
       {% if r.sending and (r.method == 'hand' or r.has_address) %}
       <div class="row-label"><a class="btn small {{ 'printed' if r.label_printed }}" href="{{ base }}/labels/prepare?{{ {'items': 'r:%d' % r.id, 'title': 'Christmas %d' % year, 'names': '1' if r.method == 'hand' else '0'} | urlencode }}">🏷️ {{ 'Print again' if r.label_printed else 'Print label' }}</a>{% if r.label_printed %} <small class="muted">Label printed</small>{% endif %}</div>
+      {% elif r.sending %}
+      <div class="row-label"><a class="btn small" href="{{ base }}/households/{{ h.id }}/edit">✏️ Add the address to print a label</a></div>
       {% endif %}
       <details style="margin-top:2px"><summary><small class="muted">Options</small></summary>
         <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
