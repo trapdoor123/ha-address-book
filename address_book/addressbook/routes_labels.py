@@ -84,7 +84,7 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
     any_hand = any(r["by_hand"] for r in resolved)
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
-                  any_hand=any_hand, label_font_css=labels.font_choice(settings)["css"],
+                  any_hand=any_hand, label_font_css=labels.font_choice(settings, "thermal_font" if output == "thermal" else "label_font")["css"],
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 

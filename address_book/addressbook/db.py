@@ -246,6 +246,8 @@ DEFAULT_SETTINGS = {
     "thermal_offset_x": 0.0,
     "thermal_offset_y": 0.0,
     "thermal_density": 8,
+    "thermal_font": "sans",
+    "thermal_text_size": "medium",
     "thermal_upside_down": False,
 }
 
