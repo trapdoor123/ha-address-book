@@ -97,6 +97,8 @@ def summary(recips: list[dict]) -> dict:
         "sent": sum(1 for r in sending if r["sent"]),
         "received": sum(1 for r in recips if r["received"]),
         "to_label": sum(1 for r in post if not r["label_printed"] and r["has_address"]),
+        "to_label_overseas": sum(1 for r in post if r["region"] != "uk" and not r["label_printed"]
+                                 and r["has_address"]),
         "to_label_hand": sum(1 for r in sending if r["method"] == "hand" and not r["label_printed"]),
         "printed_post": sum(1 for r in recips if r["label_printed"] and r["method"] == "post"),
         "printed_hand": sum(1 for r in recips if r["label_printed"] and r["method"] == "hand"),

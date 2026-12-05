@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+
+- **Print one card's label** straight from the Christmas list: each card has a **🏷️ Print label** button, so a single card (say, one going overseas early) can be printed before the main run. Once printed it shows **Label printed** with **Print again**, and the bulk buttons leave it out. Hand-delivered cards get a name-only label with the "By hand" option
+- **Overseas labels on their own:** when there are UK cards still to label too, the Overseas post group has a **Print N overseas labels now** button, since overseas cards have to go first
+
 ## 0.2.5
 
 - **Label text is a notch smaller** by default, and now adjustable: Settings → Labels has **Text size** (Small, **Medium**, Large; Large is the old size) and **Font** (**Sans serif**, Serif, Typewriter), with a sample. The size is the largest used; long addresses still shrink to fit

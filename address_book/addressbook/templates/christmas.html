@@ -61,6 +61,9 @@
 
 {% for title, rows in groups if rows %}
 <h2>{{ title }} <small class="muted">{{ rows | length }}</small></h2>
+{% if title == 'Overseas post' and s.to_label_overseas and s.to_label_overseas < s.to_label %}
+<form method="post" action="{{ base }}/christmas/{{ year }}/labels" class="inline" style="margin-bottom:8px"><input type="hidden" name="method" value="overseas"><button class="small">🏷️ Print {{ s.to_label_overseas }} overseas label{{ 's' if s.to_label_overseas != 1 }} now</button></form>
+{% endif %}
 <div class="card" style="padding: 4px 12px">
 <ul class="list">
   {% for r in rows %}
@@ -72,6 +75,9 @@
       <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
       {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
+      {% if r.sending and (r.method == 'hand' or r.has_address) %}
+      <div class="row-label"><a class="btn small {{ 'printed' if r.label_printed }}" href="{{ base }}/labels/prepare?{{ {'items': 'r:%d' % r.id, 'title': 'Christmas %d' % year, 'names': '1' if r.method == 'hand' else '0'} | urlencode }}">🏷️ {{ 'Print again' if r.label_printed else 'Print label' }}</a>{% if r.label_printed %} <small class="muted">Label printed</small>{% endif %}</div>
+      {% endif %}
       <details style="margin-top:2px"><summary><small class="muted">Options</small></summary>
         <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
           <select name="method" style="width:auto"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
