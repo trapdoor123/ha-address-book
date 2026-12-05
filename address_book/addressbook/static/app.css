@@ -254,10 +254,13 @@ form:has(input[name=mark_hand]:not(:checked)) .corner-tag { display: none; }
 
 /* Label font and size sample in Settings, following the chosen options (sizes roughly as printed). */
 .font-sample { font-family: Helvetica, Arial, sans-serif; font-size: 11pt; margin-top: 8px; }
-form:has(input[name=label_font][value=serif]:checked) .font-sample { font-family: 'Times New Roman', Times, serif; }
-form:has(input[name=label_font][value=mono]:checked) .font-sample { font-family: 'Courier New', Courier, monospace; }
-form:has(input[name=label_text_size][value=small]:checked) .font-sample { font-size: 10pt; }
-form:has(input[name=label_text_size][value=large]:checked) .font-sample { font-size: 12pt; }
+.font-sample.thermal { font-size: 13pt; }
+form:has(input[name$=_font][value=serif]:checked) .font-sample { font-family: 'Times New Roman', Times, serif; }
+form:has(input[name$=_font][value=mono]:checked) .font-sample { font-family: 'Courier New', Courier, monospace; }
+form:has(input[name$=_text_size][value=small]:checked) .font-sample { font-size: 10pt; }
+form:has(input[name$=_text_size][value=large]:checked) .font-sample { font-size: 12pt; }
+form:has(input[name$=_text_size][value=small]:checked) .font-sample.thermal { font-size: 12pt; }
+form:has(input[name$=_text_size][value=large]:checked) .font-sample.thermal { font-size: 14pt; }
 
 /* One card's label button on the Christmas list. */
 .row-label { margin-top: 4px; }

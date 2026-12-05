@@ -8,3 +8,4 @@ Read the "Rules for changes" section of `README.md` before changing anything, an
 - Test foreign-key deletions with child rows present, and undo on multi-step batches.
 - Bump the `?v=` cache number in `templates/base.html` when `app.js` or `app.css` changes, and bump the add-on version and changelog for each release.
 - Keep the repository free of personal data (real names, addresses, birthdays). Tests and samples use made-up data.
+- Write help text for a first-time user: say how things work, never what changed or how they used to be (that goes in `CHANGELOG.md`). Only add help text where a new user would need it.

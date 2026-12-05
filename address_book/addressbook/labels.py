@@ -36,13 +36,15 @@ CORNER_SIZE = 8.0
 MAX_SIZE, MIN_SIZE = 12.0, 7.0
 
 
-def font_choice(settings: dict | None) -> dict:
-    key = (settings or {}).get("label_font")
+def font_choice(settings: dict | None, setting: str = "label_font") -> dict:
+    """The font for label sheets ("label_font") or the label printer ("thermal_font")."""
+    key = (settings or {}).get(setting)
     return FONTS[key if key in FONTS else "sans"]
 
 
-def size_choice(settings: dict | None) -> dict:
-    key = (settings or {}).get("label_text_size")
+def size_choice(settings: dict | None, setting: str = "label_text_size") -> dict:
+    """The text size for label sheets ("label_text_size") or the label printer ("thermal_text_size")."""
+    key = (settings or {}).get(setting)
     return SIZES[key if key in SIZES else "medium"]
 CORNER_TEXTS = ("By hand",)  # the only corner notes a label can carry
 

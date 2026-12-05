@@ -59,5 +59,6 @@ Layout of `address_book/addressbook/`:
 2. Never put user- or database-controlled text into SQL table or column names, URLs (`SUPERVISOR_URL` service paths, redirects) or `| safe` template output. Use `audit._check` / column checks, `web.safe_redirect_path`, `ha.valid_service_name` and plain autoescaped templates.
 3. Check and bound every outside input where it enters: form fields, query parameters and imports. That means real calendar dates, allow-listed choices, finite numbers, integer ranges and upload sizes (`web.read_upload`).
 4. Test deletions that cross foreign keys (such as emptying the Bin) with child rows filled in, and test undo on batches with several steps.
+5. Write help text (in the app and in `DOCS.md`) for someone using the add-on for the first time. Describe how things work, never how they used to work or what changed in which version; that belongs in `CHANGELOG.md` only. Add help text where a new user would need it, and nowhere else.
 
 When `static/app.js` or `static/app.css` changes, bump its `?v=` number in `templates/base.html` so the Home Assistant app doesn't keep an old copy. Bump `version` in `config.yaml` (and `__init__.py`) and add a `CHANGELOG.md` entry for every release.

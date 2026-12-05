@@ -17,7 +17,7 @@ from glob import glob
 from PIL import Image, ImageDraw, ImageFont
 
 from .db import DEFAULT_SETTINGS
-from .labels import _safe, font_choice, size_choice
+from .labels import FONTS, SIZES, _safe, font_choice, size_choice
 
 LANGUAGES = {
     "tspl": "TSPL (Jadens, Rollo, TSC, Xprinter and most 4-inch printers)",
@@ -71,9 +71,11 @@ def config(settings: dict) -> dict:
         "offset_y": num("thermal_offset_y", -20, 20),
         "density": int(num("thermal_density", 0, 15)),
         "upside_down": bool(settings.get("thermal_upside_down")),
-        "font_file": font_choice(settings)["file"],
-        "font_bold_file": font_choice(settings)["bold_file"],
-        "max_pt": size_choice(settings)["thermal"],
+        "font": settings.get("thermal_font") if settings.get("thermal_font") in FONTS else "sans",
+        "text_size": settings.get("thermal_text_size") if settings.get("thermal_text_size") in SIZES else "medium",
+        "font_file": font_choice(settings, "thermal_font")["file"],
+        "font_bold_file": font_choice(settings, "thermal_font")["bold_file"],
+        "max_pt": size_choice(settings, "thermal_text_size")["thermal"],
     } | {"size_text": f"{_num(num('thermal_width_mm', 20, 120))} × {_num(num('thermal_height_mm', 10, 300))} mm"}
 
 

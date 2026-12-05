@@ -265,10 +265,13 @@ def test_label_font_and_text_size_choices():
     # The label printer uses the same letter shapes, from fonts ReportLab ships.
     base = dict(DEFAULT_SETTINGS)
     sans = thermal.render(short, thermal.config(base))
-    mono = thermal.render(short, thermal.config(base | {"label_font": "mono"}))
+    mono = thermal.render(short, thermal.config(base | {"thermal_font": "mono"}))
     assert sans.size == mono.size and sans.tobytes() != mono.tobytes()
-    big = thermal.render(["Mr A Test"], thermal.config(base | {"label_text_size": "large"}))
-    small = thermal.render(["Mr A Test"], thermal.config(base | {"label_text_size": "small"}))
+    # The label printer has its own choices: the sheet settings don't change it.
+    assert thermal.render(short, thermal.config(base | {"label_font": "mono"})).tobytes() == sans.tobytes()
+    assert thermal.config(base | {"thermal_font": "<x>", "thermal_text_size": "9"})["font"] == "sans"
+    big = thermal.render(["Mr A Test"], thermal.config(base | {"thermal_text_size": "large"}))
+    small = thermal.render(["Mr A Test"], thermal.config(base | {"thermal_text_size": "small"}))
     assert big.histogram()[0] > small.histogram()[0]  # more black ink at the larger size
     assert thermal._font(20, "../../etc/passwd").getname()  # only names inside ReportLab's font folder
 
@@ -286,3 +289,16 @@ def test_label_font_settings_are_saved_and_checked(client, conn):
     page = client.get("/settings").text
     assert 'value="mono" checked' in page and 'value="small" checked' in page and "font-sample" in page
     assert client.get("/labels/test.pdf").content.startswith(b"%PDF")
+    # The label printer's font and size are set in its own section, separately from the sheets'.
+    client.post("/settings", data={"section": "thermal", "thermal_transport": "usb", "thermal_font": "serif",
+                                   "thermal_text_size": "large"})
+    s = get_settings(conn)
+    assert (s["thermal_font"], s["thermal_text_size"]) == ("serif", "large")
+    assert (s["label_font"], s["label_text_size"]) == ("mono", "small")
+    client.post("/settings", data={"section": "thermal", "thermal_font": "x", "thermal_text_size": "y"})
+    s = get_settings(conn)
+    assert (s["thermal_font"], s["thermal_text_size"]) == ("serif", "large")
+    page = client.get("/settings").text
+    assert 'name="thermal_font" value="serif" checked' in page and 'name="thermal_text_size" value="large" checked' in page
+    assert 'name="label_font" value="mono" checked' in page
+    assert "before 0." not in page and "next version" not in page

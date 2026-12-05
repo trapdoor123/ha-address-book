@@ -230,6 +230,10 @@ def _save_thermal(conn, form, s: dict) -> None:
     set_setting(conn, "thermal_offset_y", _float(form.get("thermal_offset_y"), s["thermal_offset_y"], -20, 20))
     set_setting(conn, "thermal_density", _int(form.get("thermal_density"), s["thermal_density"], 0, 15))
     set_setting(conn, "thermal_upside_down", bool(form.get("thermal_upside_down")))
+    if form.get("thermal_font") in labels.FONTS:
+        set_setting(conn, "thermal_font", form.get("thermal_font"))
+    if form.get("thermal_text_size") in labels.SIZES:
+        set_setting(conn, "thermal_text_size", form.get("thermal_text_size"))
 
 
 @router.post("/settings/thermal-test")

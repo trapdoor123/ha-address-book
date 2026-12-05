@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.7
+
+- **The label printer has its own Font and Text size**, under Settings → Label printer, with a sample. The ones under Settings → Labels apply to label sheets only
+- Help text in Settings only describes how things work, without referring to earlier versions
+
 ## 0.2.6
 
 - **Print one card's label** straight from the Christmas list: each card has a **🏷️ Print label** button, so a single card (say, one going overseas early) can be printed before the main run. Once printed it shows **Label printed** with **Print again**, and the bulk buttons leave it out. Hand-delivered cards get a name-only label with the "By hand" option
