@@ -740,3 +740,47 @@ def test_reset_printed_labels_keeps_everything_else_and_can_be_undone(client, co
     assert conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE mailing_id<>? AND label_printed=1",
                         (season,)).fetchone()[0] == older
     assert client.post(f"/christmas/{year + 50}/labels/reset", data={"which": "all"}).status_code in (400, 404)
+
+
+def test_print_one_christmas_card_label_before_the_bulk_run(client, conn):
+    import html
+    from urllib.parse import parse_qs, urlparse
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    page = client.get(f"/christmas/{year}?show=all").text
+    links = [html.unescape(u) for u in re.findall(r'href="([^"]*/labels/prepare\?[^"]+)"', page)]
+    assert links and "Print label" in page and "Print again" not in page
+    one = next(u for u in links if "names=0" in u)
+    rid = int(parse_qs(urlparse(one).query)["items"][0][2:])
+    prep = client.get(one).text
+    assert 'name="count" value="1"' in prep
+    client.post("/labels/create", data=_fill_label_form(prep))
+    printed = {i for (i,) in conn.execute("SELECT id FROM mailing_recipients WHERE label_printed=1")}
+    assert printed == {rid}
+    page = client.get(f"/christmas/{year}?show=all").text
+    assert "Print again" in page and "Label printed" in page
+    # The bulk run for posted cards leaves out the one already printed.
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    items = parse_qs(urlparse(loc).query)["items"][0].split(",")
+    assert items and f"r:{rid}" not in items
+
+
+def test_overseas_labels_can_be_printed_on_their_own(client, conn):
+    from urllib.parse import parse_qs, urlparse
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    every = parse_qs(urlparse(loc).query)["items"][0].split(",")
+    abroad = [rid for (rid,) in conn.execute(
+        "SELECT r.id FROM mailing_recipients r JOIN addresses a ON a.household_id=r.household_id"
+        " AND a.deleted_at IS NULL AND a.valid_to IS NULL"
+        " WHERE r.method='post' AND a.country NOT IN ('', 'United Kingdom')") if f"r:{rid}" in every]
+    assert len(abroad) == 1 and len(every) > 1
+    abroad = abroad[0]
+    page = client.get(f"/christmas/{year}").text
+    assert "Print 1 overseas label now" in page
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "overseas"}, follow_redirects=False).headers["location"]
+    q = parse_qs(urlparse(loc).query)
+    assert q["items"] == [f"r:{abroad}"] and "overseas" in q["title"][0]

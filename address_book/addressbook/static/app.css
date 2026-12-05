@@ -258,3 +258,8 @@ form:has(input[name=label_font][value=serif]:checked) .font-sample { font-family
 form:has(input[name=label_font][value=mono]:checked) .font-sample { font-family: 'Courier New', Courier, monospace; }
 form:has(input[name=label_text_size][value=small]:checked) .font-sample { font-size: 10pt; }
 form:has(input[name=label_text_size][value=large]:checked) .font-sample { font-size: 12pt; }
+
+/* One card's label button on the Christmas list. */
+.row-label { margin-top: 4px; }
+.row-label .btn.small { min-height: 30px; padding: 2px 10px; font-size: .85rem; }
+.row-label .btn.printed { color: var(--muted); }
