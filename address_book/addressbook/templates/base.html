@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}Address Book{% endblock %}</title>
-<link rel="stylesheet" href="{{ base }}/static/app.css?v=20">
+<link rel="stylesheet" href="{{ base }}/static/app.css?v=21">
 </head>
 <body data-base="{{ base }}">
 {% set p = request.url.path %}
 <header class="top">
   <a href="{{ base }}/" class="brand">Address Book</a>
-  <form action="{{ base }}/households" class="search" role="search">
-    <input name="q" type="search" placeholder="Search names, towns, postcodes" value="{{ request.query_params.get('q', '') }}" aria-label="Search">
+  <form action="{{ base }}/households" class="search" role="search" data-suggest>
+    <input name="q" type="search" placeholder="Search names, towns, postcodes" value="{{ request.query_params.get('q', '') }}" aria-label="Search" autocomplete="off" aria-autocomplete="list" aria-controls="suggest-list">
+    <ul class="suggest-list" id="suggest-list" role="listbox" hidden></ul>
   </form>
 </header>
 {% if msg %}<div class="flash{{ ' warn' if msg.startswith('⚠️') }}" role="status">{{ msg }}</div>{% endif %}
@@ -25,6 +26,6 @@
   <a href="{{ base }}/birthdays" class="{{ 'on' if p.startswith('/birthdays') }}"><span>🎂</span>Birthdays</a>
   <a href="{{ base }}/more" class="{{ 'on' if p.startswith(('/more', '/labels', '/import', '/history', '/bin', '/settings')) }}"><span>☰</span>More</a>
 </nav>
-<script src="{{ base }}/static/app.js?v=10"></script>
+<script src="{{ base }}/static/app.js?v=11"></script>
 </body>
 </html>

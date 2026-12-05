@@ -141,7 +141,7 @@ If a virtual machine's printer is switched off and on while Home Assistant is ru
 
 ## Notifications
 
-In Settings → Notifications, enter your phone's notify service, e.g. `mobile_app_your_phone`. To find it, go to Developer tools → Actions and search for "notify". The add-on uses it to tell you when this year's Royal Mail posting dates are published. Birthday reminders and Todoist tasks come in the next version.
+In Settings → Notifications, enter your phone's notify service, e.g. `mobile_app_your_phone`. To find it, go to Developer tools → Actions and search for "notify". The add-on uses it to tell you when this year's Royal Mail posting dates are published.
 
 ## Your data
 

@@ -188,7 +188,7 @@
   });
 })();
 
-// Search as you type on the People list.
+// Search as you type on the Households list.
 (function () {
   const list = document.querySelector("[data-live-list]");
   const box = document.querySelector("header .search input[name=q]");
@@ -355,3 +355,80 @@ document.querySelectorAll("form[data-async]").forEach(function (form) {
     }
   });
 });
+
+// Search as you type everywhere else: matching households drop down under the header search box.
+(function () {
+  const form = document.querySelector("header form[data-suggest]");
+  if (!form || document.querySelector("[data-live-list]")) return;  // the Households list updates itself
+  const box = form.querySelector("input[name=q]");
+  const list = form.querySelector(".suggest-list");
+  const base = document.body.dataset.base || "";
+  let timer = null, asked = "", active = -1;
+
+  function close() { list.hidden = true; list.innerHTML = ""; active = -1; box.setAttribute("aria-expanded", "false"); }
+  function items() { return Array.from(list.querySelectorAll("a")); }
+  function highlight(i) {
+    const all = items();
+    all.forEach(function (a, n) { a.classList.toggle("on", n === i); });
+    active = i;
+  }
+  function show(data) {
+    list.innerHTML = "";
+    if (!data.results.length) {
+      const li = document.createElement("li");
+      li.className = "none";
+      li.textContent = "No households match “" + data.q + "”";
+      list.appendChild(li);
+    }
+    data.results.forEach(function (r) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = base + "/households/" + Number(r.id);
+      a.setAttribute("role", "option");
+      const b = document.createElement("b");
+      b.textContent = r.name;
+      a.appendChild(b);
+      if (r.where) {
+        const small = document.createElement("small");
+        small.textContent = r.where;
+        a.appendChild(small);
+      }
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    if (data.total > data.results.length) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = base + "/households?q=" + encodeURIComponent(data.q);
+      a.className = "all";
+      a.textContent = "See all " + data.total + " results";
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+    list.hidden = false;
+    active = -1;
+    box.setAttribute("aria-expanded", "true");
+  }
+  box.addEventListener("input", function () {
+    clearTimeout(timer);
+    const q = box.value.trim();
+    if (q.length < 2) { asked = ""; close(); return; }
+    timer = setTimeout(async function () {
+      asked = q;
+      try {
+        const res = await fetch(base + "/search/suggest?q=" + encodeURIComponent(q), { credentials: "same-origin" });
+        if (!res.ok || box.value.trim() !== q || asked !== q) return;
+        show(await res.json());
+      } catch (err) { /* Enter still opens the full results */ }
+    }, 200);
+  });
+  box.addEventListener("keydown", function (e) {
+    const all = items();
+    if (list.hidden || !all.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(Math.min(all.length - 1, active + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(Math.max(-1, active - 1)); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); window.location.href = all[active].href; }
+    else if (e.key === "Escape") { close(); }
+  });
+  document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
+})();

@@ -266,3 +266,16 @@ form:has(input[name$=_text_size][value=large]:checked) .font-sample.thermal { fo
 .row-label { margin-top: 4px; }
 .row-label .btn.small { min-height: 30px; padding: 2px 10px; font-size: .85rem; }
 .row-label .btn.printed { color: var(--muted); }
+
+/* Header search drop-down. */
+.suggest-list {
+  /* Anchored to the header bar, so it's as wide as the screen on a phone. */
+  position: absolute; top: calc(100% + 4px); left: 10px; right: 10px; z-index: 30; margin: 0; padding: 4px 0;
+  list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); max-height: 70vh; overflow-y: auto;
+}
+.suggest-list a { display: block; padding: 8px 14px; color: var(--ink); text-decoration: none; }
+.suggest-list a small { display: block; color: var(--muted); }
+.suggest-list a:hover, .suggest-list a.on { background: var(--accent-soft); }
+.suggest-list a.all { color: var(--blue); font-weight: 500; border-top: 1px solid var(--line); }
+.suggest-list .none { padding: 8px 14px; color: var(--muted); }

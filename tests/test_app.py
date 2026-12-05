@@ -784,3 +784,21 @@ def test_overseas_labels_can_be_printed_on_their_own(client, conn):
     loc = client.post(f"/christmas/{year}/labels", data={"method": "overseas"}, follow_redirects=False).headers["location"]
     q = parse_qs(urlparse(loc).query)
     assert q["items"] == [f"r:{abroad}"] and "overseas" in q["title"][0]
+
+
+def test_header_search_suggestions(client, conn):
+    import_sample(client)
+    assert client.get("/search/suggest?q=b").json() == {"q": "b", "total": 0, "results": []}
+    data = client.get("/search/suggest?q=Bloggs").json()
+    assert data["total"] >= 1 and len(data["results"]) == min(data["total"], 8)
+    hit = data["results"][0]
+    assert set(hit) == {"id", "name", "where"} and isinstance(hit["id"], int) and "Bloggs" in hit["name"]
+    assert client.get("/search/suggest?q=zzzzzz").json()["results"] == []
+    assert len(client.get("/search/suggest?q=" + "x" * 5000).json()["q"]) == 100
+    # More than eight matches: eight shown, with the total for "See all".
+    for i in range(10):
+        client.post("/households/new", data={"display_name": f"Sampleton {i}", "label_name": f"Mr Q Sampleton {i}",
+                                             "surname": "Sampleton"})
+    data = client.get("/search/suggest?q=sampleton").json()
+    assert data["total"] == 10 and len(data["results"]) == 8
+    assert "data-suggest" in client.get("/").text
