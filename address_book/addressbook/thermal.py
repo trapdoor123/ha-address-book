@@ -11,12 +11,13 @@ import os
 import re
 import socket
 import threading
+from functools import lru_cache
 from glob import glob
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .db import DEFAULT_SETTINGS
-from .labels import _safe
+from .labels import _safe, font_choice, size_choice
 
 LANGUAGES = {
     "tspl": "TSPL (Jadens, Rollo, TSC, Xprinter and most 4-inch printers)",
@@ -32,12 +33,10 @@ CORNER_PT = 9.0
 PAD_X_MM, PAD_Y_MM = 4.0, 3.0
 SEND_TIMEOUT = 20.0
 
-_FONT_PATH = None
-try:  # ReportLab ships Bitstream Vera, so no system fonts are needed
+_FONT_DIR = None
+try:  # ReportLab ships the fonts (Type 1 clones of Helvetica, Times and Courier), so no system fonts are needed
     import reportlab
-    _candidate = os.path.join(os.path.dirname(reportlab.__file__), "fonts", "Vera.ttf")
-    if os.path.exists(_candidate):
-        _FONT_PATH = _candidate
+    _FONT_DIR = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
 except ImportError:  # pragma: no cover
     pass
 
@@ -72,6 +71,9 @@ def config(settings: dict) -> dict:
         "offset_y": num("thermal_offset_y", -20, 20),
         "density": int(num("thermal_density", 0, 15)),
         "upside_down": bool(settings.get("thermal_upside_down")),
+        "font_file": font_choice(settings)["file"],
+        "font_bold_file": font_choice(settings)["bold_file"],
+        "max_pt": size_choice(settings)["thermal"],
     } | {"size_text": f"{_num(num('thermal_width_mm', 20, 120))} × {_num(num('thermal_height_mm', 10, 300))} mm"}
 
 
@@ -91,23 +93,29 @@ def dots(mm: float, dpi: int) -> int:
     return int(round(mm / 25.4 * dpi))
 
 
-def _font(px: int):
-    if _FONT_PATH:
-        return ImageFont.truetype(_FONT_PATH, px)
+@lru_cache(maxsize=256)
+def _font(px: int, file: str = "_a______.pfb"):
+    path = os.path.join(_FONT_DIR, os.path.basename(file)) if _FONT_DIR else ""
+    if path and os.path.exists(path):
+        try:
+            return ImageFont.truetype(path, px)
+        except OSError:  # pragma: no cover - a font FreeType can't read
+            pass
     return ImageFont.load_default(px)
 
 
-def _fit(lines: list[str], width_px: int, height_px: int, dpi: int):
+def _fit(lines: list[str], width_px: int, height_px: int, dpi: int, file: str = "_a______.pfb",
+         max_pt: float = MAX_PT):
     """Largest font that fits; at the smallest size, drop lines and end long ones with '…'."""
-    pt = MAX_PT
+    pt = max(MIN_PT, max_pt)
     while pt >= MIN_PT:
         px = max(6, round(pt * dpi / 72))
-        font = _font(px)
+        font = _font(px, file)
         if len(lines) * px * 1.18 <= height_px and all(font.getlength(l) <= width_px for l in lines):
             return font, px, lines
         pt -= 0.5
     px = max(6, round(MIN_PT * dpi / 72))
-    font = _font(px)
+    font = _font(px, file)
     max_lines = max(1, int(height_px // (px * 1.18)))
     out = []
     for line in lines[:max_lines]:
@@ -137,10 +145,11 @@ def render(lines: list[str], cfg: dict, outline: bool = False, corner: str = "")
     strip = 0
     if corner:
         cpx = max(6, round(CORNER_PT * dpi / 72))
-        draw.text((dots(cfg["width_mm"], dpi) - pad_x + ox, pad_y + oy), _safe(corner), font=_font(cpx), fill=0,
+        draw.text((dots(cfg["width_mm"], dpi) - pad_x + ox, pad_y + oy), _safe(corner), font=_font(cpx, cfg["font_bold_file"]), fill=0,
                   anchor="ra")
         strip = round(cpx * 1.3)
-    font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y - strip, dpi)
+    font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y - strip, dpi,
+                           cfg["font_file"], cfg["max_pt"])
     leading = px * 1.18
     y = (h - leading * len(clean)) / 2 + oy if not strip else pad_y + strip + (h - 2 * pad_y - strip - leading * len(clean)) / 2 + oy
     for line in clean:

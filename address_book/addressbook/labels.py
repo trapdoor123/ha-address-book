@@ -15,9 +15,35 @@ LAYOUTS = {
         "pitch_x": 101.6, "pitch_y": 38.1, "pad_x": 6.0, "pad_y": 3.0,
     },
 }
+# Label fonts. Each is one of the PDF standard fonts for sheets, plus the matching Type 1 file that
+# ReportLab ships, so the label printer (drawn with Pillow) uses the same letter shapes.
+FONTS = {
+    "sans": {"name": "Sans serif", "pdf": "Helvetica", "pdf_bold": "Helvetica-Bold",
+             "file": "_a______.pfb", "bold_file": "_ab_____.pfb", "css": "Helvetica, Arial, sans-serif"},
+    "serif": {"name": "Serif", "pdf": "Times-Roman", "pdf_bold": "Times-Bold",
+              "file": "_er_____.pfb", "bold_file": "_eb_____.pfb", "css": "'Times New Roman', Times, serif"},
+    "mono": {"name": "Typewriter", "pdf": "Courier", "pdf_bold": "Courier-Bold",
+             "file": "com_____.pfb", "bold_file": "cob_____.pfb", "css": "'Courier New', Courier, monospace"},
+}
+# Largest text size in points (sheet, label printer). Long addresses shrink below this to fit.
+SIZES = {
+    "small": {"name": "Small", "sheet": 10.0, "thermal": 12.0},
+    "medium": {"name": "Medium", "sheet": 11.0, "thermal": 13.0},
+    "large": {"name": "Large", "sheet": 12.0, "thermal": 14.0},
+}
 FONT = "Helvetica"
-CORNER_FONT, CORNER_SIZE = "Helvetica-Bold", 8.0
+CORNER_SIZE = 8.0
 MAX_SIZE, MIN_SIZE = 12.0, 7.0
+
+
+def font_choice(settings: dict | None) -> dict:
+    key = (settings or {}).get("label_font")
+    return FONTS[key if key in FONTS else "sans"]
+
+
+def size_choice(settings: dict | None) -> dict:
+    key = (settings or {}).get("label_text_size")
+    return SIZES[key if key in SIZES else "medium"]
 CORNER_TEXTS = ("By hand",)  # the only corner notes a label can carry
 
 
@@ -26,22 +52,23 @@ def per_sheet(layout: str) -> int:
     return lay["cols"] * lay["rows"]
 
 
-def fit(lines: list[str], width_mm: float, height_mm: float) -> tuple[float, list[str]]:
+def fit(lines: list[str], width_mm: float, height_mm: float, font: str = FONT,
+        max_size: float = MAX_SIZE) -> tuple[float, list[str]]:
     """Largest font size (pt) at which the lines fit; truncate if even the smallest doesn't."""
     width, height = width_mm * mm, height_mm * mm
-    size = MAX_SIZE
+    size = max(MIN_SIZE, max_size)
     while size >= MIN_SIZE:
-        if len(lines) * size * 1.18 <= height and all(stringWidth(l, FONT, size) <= width for l in lines):
+        if len(lines) * size * 1.18 <= height and all(stringWidth(l, font, size) <= width for l in lines):
             return size, lines
         size -= 0.5
     size = MIN_SIZE
     max_lines = max(1, int(height // (size * 1.18)))
     out = []
     for line in lines[:max_lines]:
-        if stringWidth(line, FONT, size) <= width:
+        if stringWidth(line, font, size) <= width:
             out.append(line)
             continue
-        while line and stringWidth(line + "…", FONT, size) > width:
+        while line and stringWidth(line + "…", font, size) > width:
             line = line[:-1]
         out.append((line + "…") if line else "")
     return size, out
@@ -60,10 +87,11 @@ def clean_corners(corners, count: int) -> list[str]:
 
 def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
            offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False,
-           corners: list[str] | None = None) -> bytes:
+           corners: list[str] | None = None, settings: dict | None = None) -> bytes:
     """Render label text blocks onto sheets. `start` is the 1-based first label position.
     `corners` optionally puts a short note (e.g. "By hand") in a label's top-right corner."""
     corners = clean_corners(corners, len(labels))
+    font, max_size = font_choice(settings), size_choice(settings)["sheet"]
     lay = LAYOUTS.get(layout, LAYOUTS["avery_j8163"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(lay["page_w"] * mm, lay["page_h"] * mm))
@@ -83,11 +111,12 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
         lines = [_safe(l) for l in block if l and l.strip()]
         # A corner note takes a strip across the top; the address is centred in what's left.
         strip = CORNER_SIZE * 1.3 / mm if corner else 0.0
-        size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"] - strip)
+        size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"] - strip,
+                          font["pdf"], max_size)
         leading = size * 1.18
         block_h = leading * len(lines)
         if corner:
-            c.setFont(CORNER_FONT, CORNER_SIZE)
+            c.setFont(font["pdf_bold"], CORNER_SIZE)
             c.setFillGray(0)
             c.drawRightString(x0 + (lay["label_w"] - lay["pad_x"]) * mm, y_top - lay["pad_y"] * mm - CORNER_SIZE,
                               _safe(corner))
@@ -96,7 +125,7 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
             y = area_top - (area_h - block_h) / 2 - size
         else:
             y = y_top - (lay["label_h"] * mm - block_h) / 2 - size
-        c.setFont(FONT, size)
+        c.setFont(font["pdf"], size)
         c.setFillGray(0)
         for line in lines:
             c.drawString(x0 + lay["pad_x"] * mm, y, line)
@@ -107,8 +136,9 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
     return buf.getvalue()
 
 
-def test_sheet(layout: str = "avery_j8163", offset_x: float = 0.0, offset_y: float = 0.0) -> bytes:
+def test_sheet(layout: str = "avery_j8163", offset_x: float = 0.0, offset_y: float = 0.0,
+               settings: dict | None = None) -> bytes:
     n = per_sheet(layout)
     blocks = [[f"Label {i + 1}", "Calibration test", f"Offset x {offset_x:+.1f} mm, y {offset_y:+.1f} mm",
                "Text should sit inside the label", "with an even margin all round"] for i in range(n)]
-    return render(blocks, layout, 1, offset_x, offset_y, outlines=True)
+    return render(blocks, layout, 1, offset_x, offset_y, outlines=True, settings=settings)

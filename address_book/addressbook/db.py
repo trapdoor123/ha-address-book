@@ -218,6 +218,8 @@ DEFAULT_SETTINGS = {
     "label_layout": "avery_j8163",
     "label_offset_x": 0.0,
     "label_offset_y": 0.0,
+    "label_font": "sans",
+    "label_text_size": "medium",
     "print_county": True,
     "notify_targets": [],
     "delivery_days_uk": 3,
