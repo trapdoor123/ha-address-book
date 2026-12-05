@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8
+
+- **Search as you type from any page.** Typing two or more letters in the search box at the top lists matching households underneath it (name, town and postcode); tap one to open it. With more than eight matches, **See all results** opens the full list. Enter still opens the full list, and on the Households page the list itself updates as you type
+- The add-on docs no longer mention features planned for later versions
+
 ## 0.2.7
 
 - **The label printer has its own Font and Text size**, under Settings → Label printer, with a sample. The ones under Settings → Labels apply to label sheets only

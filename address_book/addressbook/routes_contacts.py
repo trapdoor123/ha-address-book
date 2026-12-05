@@ -127,6 +127,25 @@ def households(request: Request, conn=Depends(get_db)):
                   attention_count=len(quality.needing_attention(conn)))
 
 
+SUGGEST_LIMIT = 8
+
+
+@router.get("/search/suggest")
+def search_suggest(request: Request, conn=Depends(get_db)):
+    """Households matching what's typed in the header search box, for the drop-down list."""
+    q = (request.query_params.get("q") or "").strip()[:100]
+    if len(q) < 2:
+        return JSONResponse({"q": q, "total": 0, "results": []})
+    rows = repo.search_households(conn, q=q)
+    results = []
+    for h in rows[:SUGGEST_LIMIT]:
+        addr = h["address"] or {}
+        where = ", ".join(x for x in (addr.get("town"), addr.get("postcode")) if x)
+        results.append({"id": int(h["id"]), "name": h["label_name"] or h["display_name"] or "(no name)",
+                        "where": where})
+    return JSONResponse({"q": q, "total": len(rows), "results": results})
+
+
 @router.get("/households/new")
 def household_new(request: Request):
     return render(request, "household_form.html", h=None, address={})
