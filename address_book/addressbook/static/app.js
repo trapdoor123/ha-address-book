@@ -432,3 +432,9 @@ document.querySelectorAll("form[data-async]").forEach(function (form) {
   });
   document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
 })();
+
+// Filter chips scroll sideways on a phone: keep the selected one in view.
+document.querySelectorAll(".chips").forEach(function (row) {
+  const on = row.querySelector("a.on");
+  if (on && on.offsetLeft + on.offsetWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - 8;
+});

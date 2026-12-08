@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from . import audit, birthdays, christmas, relationships, repo
 from .db import get_settings, transaction
 from .routes_contacts import season_year
+from .textutil import validate_date_parts
 from .web import current_user, get_db, redirect, render, safe_redirect_path
 
 router = APIRouter()
@@ -26,6 +27,15 @@ def _int(v, default: int, lo: int | None = None, hi: int | None = None) -> int:
     if hi is not None:
         val = min(hi, val)
     return val
+
+
+def _int_in(v, lo: int, hi: int) -> int | None:
+    """A whole number from a form field, or None if it's missing or outside lo..hi."""
+    try:
+        val = int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return val if lo <= val <= hi else None
 
 
 def _valid_year(year: int) -> int:
@@ -111,6 +121,29 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
     if request.query_params.get("next"):
         return redirect(request, safe_redirect_path(request.query_params.get("next"), f"/christmas/{r['year']}"))
     return redirect(request, f"/christmas/{r['year']}" + _keep(request))
+
+
+@router.post("/members/{mid}/birthday")
+async def member_birthday(request: Request, mid: int, conn=Depends(get_db)):
+    """Add a birthday from the "No birthday" list, without the full person form."""
+    m = repo.get_member(conn, mid)
+    if m is None or m["deleted_at"]:
+        raise HTTPException(404)
+    form = await request.form()
+    back = f"/birthdays?view=missing#h{int(m['household_id'])}"
+    year_text = (form.get("year") or "").strip()
+    year = _int_in(year_text, 1850, date.today().year)
+    day, month, year = validate_date_parts(_int_in(form.get("day"), 1, 31), _int_in(form.get("month"), 1, 12), year)
+    if day is None or (year_text and year is None):
+        return redirect(request, back, f"That isn't a date: {m['first_name']}'s birthday wasn't saved")
+    changes = {"bday_day": day, "bday_month": month}
+    if year is not None:
+        changes["bday_year"] = year
+    with transaction(conn):
+        batch = audit.start_batch(conn, current_user(request), f"Birthday for {repo.member_name(m)}")
+        audit.update(conn, batch, "members", mid, changes)
+        audit.discard_if_empty(conn, batch)
+    return redirect(request, back, f"Saved {m['first_name']}'s birthday")
 
 
 @router.post("/birthdays/{mid}/{year}/sent")
@@ -265,9 +298,10 @@ def birthdays_view(request: Request, conn=Depends(get_db)):
     settings = get_settings(conn)
     view = request.query_params.get("view", "upcoming")
     days = _int(request.query_params.get("days"), 60, 1, 366)
-    missing = conn.execute(
-        "SELECT COUNT(*) FROM members m JOIN households h ON h.id=m.household_id WHERE m.deleted_at IS NULL"
-        " AND h.deleted_at IS NULL AND m.kind='person' AND m.status='current' AND m.bday_day IS NULL").fetchone()[0]
+    missing = birthdays.missing_count(conn)
+    if view == "missing":
+        return render(request, "birthdays.html", view=view, days=days, missing=missing,
+                      groups=birthdays.missing(conn))
     if view == "months":
         return render(request, "birthdays.html", view=view, months=birthdays.by_month(conn), days=days,
                       missing=missing)

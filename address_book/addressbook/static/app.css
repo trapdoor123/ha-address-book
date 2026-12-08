@@ -287,3 +287,14 @@ form:has(input[name$=_text_size][value=large]:checked) .font-sample.thermal { fo
 /* The recent and earlier years are separate tables; fixed columns keep them lined up. */
 table.years { table-layout: fixed; width: 100%; }
 table.years td:first-child, table.years th:first-child { width: 34%; }
+
+/* "No birthday" list: a quick day / month / year entry per person. */
+.missing-bday h3 { margin: 0 0 6px; }
+.bday-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.bday-add .who { flex: 1 1 100%; min-width: 0; }
+.bday-add .fields { flex: 1 1 100%; display: grid; grid-template-columns: 4.2em minmax(0, 1fr) 4.6em auto; gap: 6px; align-items: center; }
+@media (max-width: 360px) {
+  .bday-add .fields { grid-template-columns: 4.2em minmax(0, 1fr) 4.6em; }
+  .bday-add .fields button { grid-column: 1 / -1; }
+}
+.bday-add input, .bday-add select { margin: 0; width: 100%; min-height: 38px; padding: 6px; }
