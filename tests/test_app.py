@@ -869,3 +869,43 @@ def test_household_page_folds_away_older_christmas_years(client, conn):
     table, _, rest = page.partition("older-years")
     assert f">{years[0]}</a>" in table and f">{years[1]}</a>" in table and f">{years[2]}</a>" not in table
     assert f"{len(years) - 2} earlier years" in rest and f">{years[-1]}</a>" in rest
+
+
+def test_no_birthday_list_and_quick_entry(client, conn):
+    import html
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Quill", "status": "current"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Wren", "status": "deceased"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "pet", "first_name": "Biscuit", "species": "dog"})
+    mid = conn.execute("SELECT id FROM members WHERE first_name='Quill'").fetchone()[0]
+    count = lambda: conn.execute(
+        "SELECT COUNT(*) FROM members m JOIN households h ON h.id=m.household_id WHERE m.deleted_at IS NULL"
+        " AND h.deleted_at IS NULL AND h.archived=0 AND m.kind='person' AND m.status='current'"
+        " AND m.bday_day IS NULL").fetchone()[0]
+    n = count()
+    page = client.get("/birthdays").text
+    assert f'view=missing" class="">No birthday <small>{n}</small>' in page
+    page = client.get("/birthdays?view=missing").text
+    assert f'id="h{hid}"' in page and "Quill" in page
+    assert "Wren" not in page and "Biscuit" not in page  # passed away, and pets, aren't listed
+    assert page.count('class="bday-add"') == n
+
+    # Bad dates are refused without saving anything.
+    for bad in ({"day": "31", "month": "2"}, {"day": "45", "month": "1"}, {"day": "3", "month": "13"},
+                {"day": "3", "month": "1", "year": "1700"}, {"day": "x", "month": "1"}, {"month": "4"}):
+        r = client.post(f"/members/{mid}/birthday", data=bad)
+        assert "isn't a date" in html.unescape(r.text)
+        assert conn.execute("SELECT bday_day FROM members WHERE id=?", (mid,)).fetchone()[0] is None
+    r = client.post(f"/members/{mid}/birthday", data={"day": "29", "month": "2", "year": ""})
+    assert "Saved Quill's birthday" in html.unescape(r.text) and "Quill" not in r.text.split("No birthday", 1)[1]
+    assert tuple(conn.execute("SELECT bday_day, bday_month, bday_year FROM members WHERE id=?",
+                              (mid,)).fetchone()) == (29, 2, None)
+    assert count() == n - 1
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT bday_day FROM members WHERE id=?", (mid,)).fetchone()[0] is None
+    client.post(f"/members/{mid}/birthday", data={"day": "7", "month": "6", "year": "1990"})
+    assert tuple(conn.execute("SELECT bday_day, bday_month, bday_year FROM members WHERE id=?",
+                              (mid,)).fetchone()) == (7, 6, 1990)
+    assert client.post("/members/999999/birthday", data={"day": "1", "month": "1"}).status_code == 404

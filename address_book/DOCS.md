@@ -95,6 +95,8 @@ A few notes from the import can't be checked again later, because they're about 
 
 The Birthdays page lists everyone with a birthday coming up, with "Post by" dates for cards that go by post. When you've sent or given a card, tap **Mark sent** (or **Mark given** for cards by hand). It changes to **✓ Sent**, the row turns green and stays on the list until the day, as a reminder to send a message, but the deadline and Label button disappear. Rows are amber when a card is due within 5 days and red when it's late. Each year starts fresh.
 
+**No birthday** lists everyone living in a household whose birthday you don't have yet, grouped by household. Type in a day and month (the year is optional) and tap **Save**; the person drops off the list. Not knowing someone's birthday is normal, so it's never shown as a warning.
+
 ## Christmas
 
 On the Christmas page, choose **Start Christmas 2026**. This copies everyone on the card list into this year's checklist.

@@ -98,3 +98,25 @@ def by_month(conn) -> list[tuple[int, list[dict]]]:
             continue
         months[m["bday_month"]].append({"member": m, "household": h})
     return list(months.items())
+
+
+_MISSING_WHERE = (" FROM members m JOIN households h ON h.id=m.household_id"
+                  " WHERE m.deleted_at IS NULL AND h.deleted_at IS NULL AND h.archived=0"
+                  " AND m.kind='person' AND m.status='current' AND (m.bday_day IS NULL OR m.bday_month IS NULL)")
+
+
+def missing_count(conn) -> int:
+    """People living in a (not archived) household whose birthday isn't known."""
+    return conn.execute("SELECT COUNT(*)" + _MISSING_WHERE).fetchone()[0]
+
+
+def missing(conn) -> list[dict]:
+    """Those people, grouped by household, households in name order."""
+    groups: dict[int, dict] = {}
+    for row in conn.execute("SELECT m.*, h.display_name AS h_display_name, h.label_name AS h_label_name"
+                            + _MISSING_WHERE + " ORDER BY lower(h.display_name), h.id, m.sort_order, m.id"):
+        row = dict(row)
+        g = groups.setdefault(row["household_id"], {"id": row["household_id"], "display_name": row["h_display_name"],
+                                                    "label_name": row["h_label_name"], "members": []})
+        g["members"].append(row)
+    return list(groups.values())
