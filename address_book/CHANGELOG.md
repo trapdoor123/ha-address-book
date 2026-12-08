@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+
+- **This year's Christmas card on the household page.** While a Christmas is running, a household's page shows **Written**, **Posted**/**Given** and **Got one** for this year, the same as on the Christmas list, so a card that's just arrived can be ticked off straight after searching for the sender. A household that isn't on this year's list has **Got one** too, which adds them to this year as "card received"
+- **Earlier years folded away:** the household page lists the last two Christmases, with the rest under **N earlier years**
+
 ## 0.2.9
 
 - On the Christmas list, a posted card whose address has no street or postcode yet shows **Add the address to print a label** (opening the household's address) where the **Print label** button would be

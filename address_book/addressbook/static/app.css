@@ -279,3 +279,11 @@ form:has(input[name$=_text_size][value=large]:checked) .font-sample.thermal { fo
 .suggest-list a:hover, .suggest-list a.on { background: var(--accent-soft); }
 .suggest-list a.all { color: var(--blue); font-weight: 500; border-top: 1px solid var(--line); }
 .suggest-list .none { padding: 8px 14px; color: var(--muted); }
+
+/* This year's Christmas card on a household's page. */
+.xmas-now { padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.xmas-now .who small { display: block; }
+.older-years summary { cursor: pointer; color: var(--blue); padding: 6px 0; }
+/* The recent and earlier years are separate tables; fixed columns keep them lined up. */
+table.years { table-layout: fixed; width: 100%; }
+table.years td:first-child, table.years th:first-child { width: 34%; }

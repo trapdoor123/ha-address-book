@@ -161,6 +161,9 @@ async def household_create(request: Request, conn=Depends(get_db)):
     return redirect(request, f"/households/{hid}", "Household added. Now add the people (and pets) who live there.")
 
 
+XMAS_RECENT_YEARS = 2  # earlier years are folded away on the household page
+
+
 @router.get("/households/{hid}")
 def household_detail(request: Request, hid: int, conn=Depends(get_db)):
     h = _household_or_404(conn, hid)
@@ -171,9 +174,15 @@ def household_detail(request: Request, hid: int, conn=Depends(get_db)):
         untitled = missing_titles(h["members"], h["label_name"], couple)
         unknown = envelope_names_unknown(h["label_name"], h["members"])
     quality.annotate(conn, [h])
+    season = christmas.get_season(conn, season_year(date.today()))
+    xmas_now = None
+    xmas_history = christmas.household_history(conn, hid)
+    if season:
+        xmas_now = {"year": season["year"], "r": christmas.household_recipient(conn, season["id"], hid)}
+        xmas_history = [y for y in xmas_history if y["year"] != season["year"]]
     return render(request, "household.html", h=h, greeting=greeting_names(h["members"]),
                   suggestions=suggestions, untitled=untitled, envelope_unknown=unknown,
-                  xmas_history=christmas.household_history(conn, hid),
+                  xmas_now=xmas_now, xmas_history=xmas_history, recent_years=XMAS_RECENT_YEARS,
                   revisions=history.household_revisions(conn, hid),
                   extras=relationships.member_extras(conn, h["members"]))
 
