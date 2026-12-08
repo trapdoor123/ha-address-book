@@ -109,15 +109,51 @@
     </form>
   </div>
   <p>{% if h.xmas_on_list %}On the card list · {{ 'delivered by hand' if h.xmas_method == 'hand' else 'posted' }}{% else %}Not on the card list{% endif %}</p>
+  {% if xmas_now %}
+  {% set r = xmas_now.r %}
+  {% set back = '?next=/households/%d' % h.id %}
+  <div class="xmas-now recipient">
+    <div class="who">
+      <b><a href="{{ base }}/christmas/{{ xmas_now.year }}">Christmas {{ xmas_now.year }}</a></b>
+      <small class="muted">{% if r and r.sending %}{{ 'Delivering by hand' if r.method == 'hand' else 'Posting' }} a card{% elif r %}Not sending a card{% else %}Not on this year's list{% endif %}</small>
+    </div>
+    <div class="toggles">
+      {% if r %}
+      {% if r.sending %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/written{{ back }}" data-toggle data-field="written"><button class="toggle {{ 'on' if r.written }}" title="Written"><b>✍️</b>Written</button></form>
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sent{{ back }}" data-toggle data-field="sent"><button class="toggle {{ 'on' if r.sent }}" title="Sent"><b>{{ '📮' if r.method == 'post' else '🤝' }}</b>{{ 'Posted' if r.method == 'post' else 'Given' }}</button></form>
+      {% endif %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/received{{ back }}" data-toggle data-field="received"><button class="toggle {{ 'on' if r.received }}" title="Card received"><b>📬</b>Got one</button></form>
+      {% else %}
+      <form method="post" action="{{ base }}/christmas/{{ xmas_now.year }}/add">
+        <input type="hidden" name="household_id" value="{{ h.id }}">
+        <input type="hidden" name="mode" value="received">
+        <input type="hidden" name="next" value="/households/{{ h.id }}">
+        <button class="toggle" title="Card received"><b>📬</b>Got one</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
   {% if xmas_history %}
-  <div class="table-wrap"><table>
-    <tr><th>Year</th><th>Sent</th><th>Received</th></tr>
-    {% for y in xmas_history %}
+  {% macro year_row(y) %}
     <tr><td><a href="{{ base }}/christmas/{{ y.year }}">{{ y.year }}</a></td>
       <td>{% if not y.track_sent %}<span class="muted">not tracked</span>{% elif y.sent %}✓{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if not y.track_received %}<span class="muted">not tracked</span>{% elif y.received %}✓{% else %}<span class="muted">—</span>{% endif %}</td></tr>
-    {% endfor %}
+  {% endmacro %}
+  <div class="table-wrap"><table class="years">
+    <tr><th>Year</th><th>Sent</th><th>Received</th></tr>
+    {% for y in xmas_history[:recent_years] %}{{ year_row(y) }}{% endfor %}
   </table></div>
+  {% if xmas_history | length > recent_years %}
+  {% set older = xmas_history[recent_years:] %}
+  <details class="older-years">
+    <summary>{{ older | length }} earlier year{{ 's' if older | length != 1 }}</summary>
+    <div class="table-wrap"><table class="years">
+      {% for y in older %}{{ year_row(y) }}{% endfor %}
+    </table></div>
+  </details>
+  {% endif %}
   {% endif %}
 </div>
 

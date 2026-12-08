@@ -108,6 +108,8 @@ async def toggle(request: Request, rid: int, field: str, conn=Depends(get_db)):
         audit.discard_if_empty(conn, batch)
     if "application/json" in request.headers.get("accept", ""):
         return JSONResponse({"field": field, "value": new, "written": changes.get("written")})
+    if request.query_params.get("next"):
+        return redirect(request, safe_redirect_path(request.query_params.get("next"), f"/christmas/{r['year']}"))
     return redirect(request, f"/christmas/{r['year']}" + _keep(request))
 
 
@@ -166,6 +168,9 @@ async def season_add(request: Request, year: int, conn=Depends(get_db)):
         if not received_only and form.get("remember"):
             audit.update(conn, batch, "households", hid, {"xmas_on_list": 1})
         audit.discard_if_empty(conn, batch)
+    if form.get("next"):
+        msg = f"Card from {h['display_name']} marked as received" if received_only else "Added"
+        return redirect(request, safe_redirect_path(form.get("next"), f"/christmas/{year}"), msg)
     return redirect(request, f"/christmas/{year}", "Added")
 
 

@@ -138,6 +138,14 @@ def review(recips: list[dict]) -> tuple[list[dict], list[dict]]:
     return sent_not_received, received_not_sent
 
 
+def household_recipient(conn, mailing_id: int, household_id: int) -> dict | None:
+    """This household's own entry (not one addressed to a single person) in a mailing."""
+    row = conn.execute("SELECT * FROM mailing_recipients WHERE mailing_id=? AND household_id=?"
+                       " AND member_id IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 1",
+                       (mailing_id, household_id)).fetchone()
+    return dict(row) if row else None
+
+
 def household_history(conn, household_id: int) -> list[dict]:
     return [dict(r) for r in conn.execute(
         "SELECT m.year, m.track_sent, m.track_received, r.sending, r.sent, r.received, r.method"

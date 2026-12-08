@@ -817,3 +817,55 @@ def test_posted_card_without_a_full_address_offers_to_add_it(client, conn):
     row = page[page.index(f"/christmas/r/{rid}/") - 3000:page.index(f"/christmas/r/{rid}/")]
     assert f'href="/households/{hid}/edit">✏️ Add the address to print a label' in row
     assert f"items=r%3A{rid}&" not in page
+
+
+def test_household_page_marks_this_years_card_received(client, conn):
+    from addressbook.routes_contacts import season_year
+    import_sample(client)
+    year = season_year(date.today())
+    hid = household_id(conn, "Bloggs")
+    page = client.get(f"/households/{hid}").text
+    assert "xmas-now" not in page  # no season started yet
+    client.post(f"/christmas/{year}/start")
+    rid = conn.execute("SELECT r.id FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+                       " WHERE m.year=? AND r.household_id=?", (year, hid)).fetchone()
+    page = client.get(f"/households/{hid}").text
+    assert f"Christmas {year}" in page
+    assert rid, "the sample's Bloggs household is on the card list"
+    rid = rid[0]
+    assert f"/christmas/r/{rid}/toggle/received?next=/households/{hid}" in page
+    r = client.post(f"/christmas/r/{rid}/toggle/received?next=/households/{hid}", follow_redirects=False)
+    assert r.headers["location"].startswith(f"/households/{hid}")
+    assert conn.execute("SELECT received FROM mailing_recipients WHERE id=?", (rid,)).fetchone()[0] == 1
+    # An off-site "next" is ignored.
+    r = client.post(f"/christmas/r/{rid}/toggle/received?next=//evil.example", follow_redirects=False)
+    assert "evil" not in r.headers["location"]
+
+    # A household that isn't on this year's list can still be marked as having sent a card.
+    client.post("/households/new", data={"display_name": "The Newcards", "label_name": "Mr N Newcards",
+                                         "surname": "Newcards"})
+    new = household_id(conn, "Newcards")
+    page = client.get(f"/households/{new}").text
+    assert "Not on this year's list" in page and f'action="/christmas/{year}/add"' in page
+    r = client.post(f"/christmas/{year}/add", data={"household_id": new, "mode": "received",
+                                                     "next": f"/households/{new}"})
+    assert "marked as received" in r.text and "Not sending a card" in r.text
+    row = conn.execute("SELECT sending, received FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+                       " WHERE m.year=? AND r.household_id=?", (year, new)).fetchone()
+    assert tuple(row) == (0, 1)
+
+
+def test_household_page_folds_away_older_christmas_years(client, conn):
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    for y in (2010, 2011, 2012):
+        conn.execute("INSERT INTO mailings (name, kind, year, created_at) VALUES (?, 'christmas', ?, '2026-01-01')",
+                     (f"Christmas {y}", y))
+    conn.commit()
+    years = [y for (y,) in conn.execute("SELECT year FROM mailings WHERE kind='christmas' AND deleted_at IS NULL"
+                                         " ORDER BY year DESC")]
+    assert len(years) > 3
+    page = client.get(f"/households/{hid}").text
+    table, _, rest = page.partition("older-years")
+    assert f">{years[0]}</a>" in table and f">{years[1]}</a>" in table and f">{years[2]}</a>" not in table
+    assert f"{len(years) - 2} earlier years" in rest and f">{years[-1]}</a>" in rest
