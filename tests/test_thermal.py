@@ -366,3 +366,43 @@ def test_write_a_label_checks_its_input(client, conn, sent):
     assert "Change the text" in r.text
     # A job that isn't an own label doesn't fill the form.
     assert "Hello" not in client.get("/labels/custom?job=abc").text
+
+
+def test_blank_lines_between_text_are_kept_on_labels():
+    from reportlab.pdfgen import canvas
+    from addressbook import labels, thermal
+    assert labels.label_lines(["", " ", "Fragile", "", "  ", "This way up", "", None]) == ["Fragile", "", "", "This way up"]
+    cfg = thermal.config({})
+    def ink_rows(img):
+        rows = [y for y in range(img.height) if img.crop((0, y, img.width, y + 1)).histogram()[0]]
+        return rows[0], rows[-1]
+    tight = ink_rows(thermal.render(["Fragile", "This way up"], cfg))
+    spaced = ink_rows(thermal.render(["Fragile", "", "This way up"], cfg))
+    assert spaced[1] - spaced[0] > tight[1] - tight[0]
+
+    ys = []
+    real = canvas.Canvas.drawString
+    canvas.Canvas.drawString = lambda self, x, y, text, *a, **k: (ys.append((text, y)), real(self, x, y, text, *a, **k))[1]
+    try:
+        labels.render([["Fragile", "", "This way up"]])
+    finally:
+        canvas.Canvas.drawString = real
+    drawn = dict(ys)
+    gap = drawn["Fragile"] - drawn["This way up"]
+    ys.clear()
+    canvas.Canvas.drawString = lambda self, x, y, text, *a, **k: (ys.append((text, y)), real(self, x, y, text, *a, **k))[1]
+    try:
+        labels.render([["Fragile", "This way up"]])
+    finally:
+        canvas.Canvas.drawString = real
+    drawn = dict(ys)
+    assert gap > drawn["Fragile"] - drawn["This way up"]
+
+
+def test_write_a_label_keeps_blank_lines(client, conn, sent):
+    import json
+    _enable(client)
+    client.post("/labels/custom", data={"text": "\r\nFragile\r\n\r\nThis way up\r\n\r\n", "copies": "1",
+                                        "output": "thermal", "action": "print"})
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+    assert spec["labels"] == [["Fragile", "", "This way up"]]

@@ -17,7 +17,7 @@ from glob import glob
 from PIL import Image, ImageDraw, ImageFont
 
 from .db import DEFAULT_SETTINGS
-from .labels import FONTS, SIZES, _safe, font_choice, size_choice
+from .labels import FONTS, SIZES, _safe, font_choice, label_lines, size_choice
 
 LANGUAGES = {
     "tspl": "TSPL (Jadens, Rollo, TSC, Xprinter and most 4-inch printers)",
@@ -143,7 +143,7 @@ def render(lines: list[str], cfg: dict, outline: bool = False, corner: str = "")
         m = dots(2, dpi)
         draw.rectangle([m + ox, m + oy, w - 1 - m + ox, h - 1 - m + oy], outline=0, width=max(2, dpi // 100))
     pad_x, pad_y = dots(PAD_X_MM, dpi), dots(PAD_Y_MM, dpi)
-    clean = [_safe(l) for l in lines if l and l.strip()]
+    clean = label_lines(lines)
     strip = 0
     if corner:
         cpx = max(6, round(CORNER_PT * dpi / 72))

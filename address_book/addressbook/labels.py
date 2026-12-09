@@ -81,6 +81,17 @@ def _safe(text: str) -> str:
     return "".join(ch if ord(ch) < 256 else "?" for ch in text.replace("’", "'"))
 
 
+def label_lines(block) -> list[str]:
+    """The lines to print: blank lines at the top and bottom are dropped, but blank lines between
+    others are kept as spacing (people use them in labels they write themselves)."""
+    lines = [_safe(l) if l and str(l).strip() else "" for l in (block or [])]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
 def clean_corners(corners, count: int) -> list[str]:
     """One allowed corner note (or "") per label, whatever was stored."""
     corners = corners if isinstance(corners, list) else []
@@ -110,7 +121,7 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
         if outlines:
             c.setStrokeGray(0.75)
             c.roundRect(x0, y_top - lay["label_h"] * mm, lay["label_w"] * mm, lay["label_h"] * mm, 2 * mm)
-        lines = [_safe(l) for l in block if l and l.strip()]
+        lines = label_lines(block)
         # A corner note takes a strip across the top; the address is centred in what's left.
         strip = CORNER_SIZE * 1.3 / mm if corner else 0.0
         size, lines = fit(lines, lay["label_w"] - 2 * lay["pad_x"], lay["label_h"] - 2 * lay["pad_y"] - strip,
