@@ -91,6 +91,10 @@ A few notes from the import can't be checked again later, because they're about 
 
 **It's fine** keeps a warning quiet until the details it's about change. Saying "no address" is fine stays quiet until the address is edited, but editing the phone number doesn't bring it back. Warnings you've marked as fine are listed on the household page, where **Check again** turns one back on. Each "it's fine" is recorded in History and can be undone.
 
+## Write a label
+
+**More → Write a label** prints any text you type: a return address, a note for a parcel, a name for a gift. Type up to 8 lines, choose how many copies, and print on the label printer or a label sheet. **See how it looks first** shows the label before anything is printed. Afterwards, **Change the text** brings the same text back to edit and print again.
+
 ## Birthdays
 
 The Birthdays page lists everyone with a birthday coming up, with "Post by" dates for cards that go by post. When you've sent or given a card, tap **Mark sent** (or **Mark given** for cards by hand). It changes to **✓ Sent**, the row turns green and stays on the list until the day, as a reminder to send a message, but the deadline and Label button disappear. Rows are amber when a card is due within 5 days and red when it's late. Each year starts fresh.

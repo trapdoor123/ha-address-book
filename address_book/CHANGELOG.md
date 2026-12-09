@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.12
+
+- **Write a label** (More → Write a label, or from Print labels): type up to 8 lines and print them on the label printer or a label sheet, with a number of copies. **See how it looks first** previews a label-printer label before printing; **Change the text** on the finished job brings the text back to edit
+
 ## 0.2.11
 
 - **No birthday** on the Birthdays page lists everyone living in a household whose birthday isn't known, grouped by household, with a quick day / month / year entry for each person. Passed-away and moved-out people, pets and archived households aren't included. Each save is in History and can be undone

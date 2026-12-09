@@ -8,7 +8,8 @@
   {{ spec.labels | length }} label{{ 's' if spec.labels | length != 1 }}, {{ job.created_at | when }}.</p>
   {% if thermal.enabled %}
   <form method="post" action="{{ base }}/labels/job/{{ job.id }}/thermal" class="actions">
-    <button class="btn">🖨️ Print again</button>
+    {% if spec.sent is false %}<button class="btn primary">🖨️ Print</button>{% else %}<button class="btn">🖨️ Print again</button>{% endif %}
+    {% if spec.custom %}<a class="btn" href="{{ base }}/labels/custom?job={{ job.id }}">✏️ Change the text</a>{% endif %}
   </form>
   {% else %}
   <p class="muted">The label printer is turned off in <a href="{{ base }}/settings#thermal">Settings</a>.</p>
@@ -41,5 +42,6 @@
 </form>
 {% endif %}
 {% endif %}
+{% if spec.custom and spec.output != 'thermal' %}<p><a href="{{ base }}/labels/custom?job={{ job.id }}">✏️ Change the text</a></p>{% endif %}
 <p><a href="{{ base }}/labels">‹ More labels</a> · <a href="{{ base }}/christmas">Christmas ›</a></p>
 {% endblock %}

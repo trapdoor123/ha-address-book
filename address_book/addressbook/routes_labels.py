@@ -121,6 +121,16 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     if not blocks:
         return redirect(request, "/labels", "Nothing to print")
     title = (form.get("title") or "")[:100]
+    return await _save_job(request, conn, settings, output, layout, start, blocks, corners, recipient_ids, title)
+
+
+async def _save_job(request: Request, conn, settings: dict, output: str, layout: str, start: int,
+                    blocks: list[list[str]], corners: list[str], recipient_ids: list[int], title: str,
+                    extra: dict | None = None, send: bool = True):
+    """Record a label job, mark any Christmas labels printed, and send it to the label printer if that's
+    the output (unless `send` is off, for a preview)."""
+    cfg = thermal.config(settings)
+    n = labels.per_sheet(layout)
     if output == "thermal":
         spec = {"output": "thermal", "labels": blocks}
     else:
@@ -128,6 +138,9 @@ async def labels_create(request: Request, conn=Depends(get_db)):
                 "offset_y": settings["label_offset_y"], "labels": blocks}
     if any(corners):
         spec["corners"] = corners
+    spec.update(extra or {})
+    if output == "thermal" and not send:
+        spec["sent"] = False
     where = "Label printer: " if output == "thermal" else ""
     user = current_user(request)
     with transaction(conn):
@@ -145,9 +158,65 @@ async def labels_create(request: Request, conn=Depends(get_db)):
         if output == "sheet":
             used = (start - 1 + len(blocks)) % n
             set_setting(conn, "next_label_position", used + 1)
-    if output == "thermal":
+    if output == "thermal" and send:
         return redirect(request, f"/labels/job/{job_id}", await run_in_threadpool(_send, blocks, settings, corners))
     return redirect(request, f"/labels/job/{job_id}")
+
+
+# ------------------------------------------------------------ write your own label
+CUSTOM_MAX_LINES = 8
+CUSTOM_MAX_CHARS = 100
+CUSTOM_MAX_COPIES = 50
+
+
+def _custom_lines(text: str) -> list[str]:
+    lines = [l.rstrip() for l in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+@router.get("/labels/custom")
+def labels_custom(request: Request, conn=Depends(get_db)):
+    settings = get_settings(conn)
+    cfg = thermal.config(settings)
+    text, copies = "", 1
+    from_job = request.query_params.get("job", "")
+    if from_job.isdigit():
+        row = conn.execute("SELECT spec FROM label_jobs WHERE id=?", (int(from_job),)).fetchone()
+        if row:
+            spec = json.loads(row["spec"])
+            if spec.get("custom") and spec.get("labels"):
+                text, copies = "\n".join(spec["labels"][0]), len(spec["labels"])
+    output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
+    return render(request, "labels_custom.html", text=text, copies=copies, thermal=cfg, output=output,
+                  start=int(get_setting(conn, "next_label_position") or 1),
+                  per_sheet=labels.per_sheet(settings["label_layout"]),
+                  max_lines=CUSTOM_MAX_LINES, max_chars=CUSTOM_MAX_CHARS, max_copies=CUSTOM_MAX_COPIES)
+
+
+@router.post("/labels/custom")
+async def labels_custom_print(request: Request, conn=Depends(get_db)):
+    form = await request.form()
+    settings = get_settings(conn)
+    cfg = thermal.config(settings)
+    lines = _custom_lines(str(form.get("text") or "")[:CUSTOM_MAX_LINES * (CUSTOM_MAX_CHARS + 2) + 200])
+    if not any(l.strip() for l in lines):
+        return redirect(request, "/labels/custom", "Type what to print on the label")
+    if len(lines) > CUSTOM_MAX_LINES:
+        return redirect(request, "/labels/custom", f"A label holds up to {CUSTOM_MAX_LINES} lines")
+    if any(len(l) > CUSTOM_MAX_CHARS for l in lines):
+        return redirect(request, "/labels/custom", f"Keep each line under {CUSTOM_MAX_CHARS} characters")
+    copies = max(1, min(CUSTOM_MAX_COPIES, _int(form.get("copies"), 1)))
+    output = "thermal" if form.get("output") == "thermal" and cfg["enabled"] else "sheet"
+    layout = settings["label_layout"]
+    start = max(1, min(labels.per_sheet(layout), _int(form.get("start"), 1)))
+    first = next(l.strip() for l in lines if l.strip())
+    title = "“" + (first[:30] + "…" if len(first) > 30 else first) + "”"
+    return await _save_job(request, conn, settings, output, layout, start, [list(lines) for _ in range(copies)],
+                           [], [], title, extra={"custom": True}, send=form.get("action") != "preview")
 
 
 def _send(blocks: list[list[str]], settings: dict, corners: list[str] | None = None) -> str:
@@ -191,7 +260,13 @@ def labels_job_thermal(request: Request, job_id: int, conn=Depends(get_db)):
     settings = get_settings(conn)
     if not thermal.config(settings)["enabled"]:
         return redirect(request, f"/labels/job/{job_id}", "⚠️ Turn on the label printer in Settings first")
-    return redirect(request, f"/labels/job/{job_id}", _send(spec["labels"], settings, spec["corners"]))
+    msg = _send(spec["labels"], settings, spec["corners"])
+    if spec.get("sent") is False and not msg.startswith("⚠️"):
+        stored = json.loads(job["spec"])
+        stored.pop("sent", None)
+        with transaction(conn):
+            conn.execute("UPDATE label_jobs SET spec=? WHERE id=?", (json.dumps(stored), job_id))
+    return redirect(request, f"/labels/job/{job_id}", msg)
 
 
 @router.get("/labels/job/{job_id:int}/preview/{index:int}.png")
