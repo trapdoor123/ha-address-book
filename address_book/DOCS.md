@@ -93,7 +93,7 @@ A few notes from the import can't be checked again later, because they're about 
 
 ## Write a label
 
-**More → Write a label** prints any text you type: a return address, a note for a parcel, a name for a gift. Type up to 8 lines, choose how many copies, and print on the label printer or a label sheet. **See how it looks first** shows the label before anything is printed. Afterwards, **Change the text** brings the same text back to edit and print again.
+**More → Write a label** prints any text you type: a return address, a note for a parcel, a name for a gift. Type up to 8 lines (an empty line leaves a gap), choose how many copies, and print on the label printer or a label sheet. **See how it looks first** shows the label before anything is printed. Afterwards, **Change the text** brings the same text back to edit and print again.
 
 ## Birthdays
 

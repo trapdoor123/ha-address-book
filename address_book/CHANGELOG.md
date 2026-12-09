@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.13
+
+- **Write a label** keeps blank lines between lines of text, so a gap typed into the text appears as a gap on the label (label printer and label sheets). Blank lines at the very top or bottom are left off
+
 ## 0.2.12
 
 - **Write a label** (More → Write a label, or from Print labels): type up to 8 lines and print them on the label printer or a label sheet, with a number of copies. **See how it looks first** previews a label-printer label before printing; **Change the text** on the finished job brings the text back to edit
