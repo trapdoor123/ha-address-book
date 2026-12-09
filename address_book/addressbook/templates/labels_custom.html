@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Write a label · Address Book{% endblock %}
+{% block content %}
+{% from "_macros.html" import sheet_picker %}
+<h1>✏️ Write a label</h1>
+<p class="muted">Type up to {{ max_lines }} lines, such as a return address, a note for a parcel or a name for a gift.</p>
+<form method="post" action="{{ base }}/labels/custom">
+<div class="card">
+  <label for="custom-text">Text</label>
+  <textarea id="custom-text" name="text" rows="{{ max_lines // 2 + 1 }}" maxlength="{{ max_lines * (max_chars + 2) }}" required autofocus>{{ text }}</textarea>
+  <label for="custom-copies">Copies</label>
+  <input id="custom-copies" type="number" name="copies" min="1" max="{{ max_copies }}" value="{{ copies }}" inputmode="numeric" style="max-width:6em">
+</div>
+{% if thermal.enabled %}
+<div class="card">
+  <h3>Print on</h3>
+  <div class="seg">
+    <label><input type="radio" name="output" value="thermal" {{ 'checked' if output == 'thermal' }}><span>🖨️ Label printer</span></label>
+    <label><input type="radio" name="output" value="sheet" {{ 'checked' if output == 'sheet' }}><span>📄 Label sheet (PDF)</span></label>
+  </div>
+  <p class="muted" data-show-if="output=thermal" {{ 'hidden' if output != 'thermal' }}>{{ thermal.size_text }} labels, in the label printer's font and text size from <a href="{{ base }}/settings#thermal">Settings</a>.</p>
+</div>
+{% else %}
+<input type="hidden" name="output" value="sheet">
+{% endif %}
+<div class="card" {% if thermal.enabled %}data-show-if="output=sheet" {{ 'hidden' if output != 'sheet' }}{% endif %}>
+  <h3>Where on the sheet should printing start?</h3>
+  <p class="muted">Grey squares are labels you've already used, based on the last sheet you printed.</p>
+  {{ sheet_picker(per_sheet, start) }}
+</div>
+{% if thermal.enabled %}
+<div data-show-if="output=thermal" {{ 'hidden' if output != 'thermal' }}>
+  <button class="primary block" name="action" value="print">🖨️ Print</button>
+  <button class="block" name="action" value="preview" style="margin-top:8px">👁️ See how it looks first</button>
+</div>
+<button class="primary block" data-show-if="output=sheet" {{ 'hidden' if output != 'sheet' }}>Make the PDF</button>
+{% else %}
+<button class="primary block">Make the PDF</button>
+{% endif %}
+</form>
+{% endblock %}

@@ -3,6 +3,7 @@
 {% block content %}
 <h1>🏷️ Print labels</h1>
 <p class="muted">Tick the households you want labels for. For Christmas, use the <a href="{{ base }}/christmas">Christmas page</a>, which picks the posted cards for you.</p>
+<p><a class="btn" href="{{ base }}/labels/custom">✏️ Write a label</a> <small class="muted">Print any text you type</small></p>
 <form method="get" action="{{ base }}/labels" class="row" style="margin-bottom:10px">
   <input type="search" name="q" value="{{ q }}" placeholder="Filter households" aria-label="Filter">
   <button>Filter</button>

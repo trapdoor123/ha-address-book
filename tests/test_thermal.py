@@ -310,3 +310,59 @@ def test_corner_note_is_drawn_top_right_and_leaves_room_for_the_address():
     # The address is pushed below the corner strip rather than drawn over it.
     first_row = lambda img: next(y for y in range(h) if any(img.getpixel((x, y)) == 0 for x in range(w // 2)))
     assert first_row(marked) > first_row(plain)
+
+
+# ---------------------------------------------------------------- write a label
+def test_write_a_label_prints_typed_text_on_the_label_printer(client, conn, sent):
+    import html
+    import json
+    _enable(client)
+    page = client.get("/labels/custom").text
+    assert 'name="output" value="thermal" checked' in page and "See how it looks first" in page
+    text = "\r\n  From: The Testers\r\n12 Example Road\r\nTestville AB1 2CD\r\n\r\n"
+    r = client.post("/labels/custom", data={"text": text, "copies": "3", "output": "thermal", "action": "print"})
+    assert "Sent 3 labels to the label printer" in html.unescape(r.text) and len(sent) == 1
+    job = conn.execute("SELECT id, description, spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()
+    spec = json.loads(job["spec"])
+    assert spec["custom"] is True and spec["output"] == "thermal" and "sent" not in spec
+    assert spec["labels"] == [["  From: The Testers", "12 Example Road", "Testville AB1 2CD"]] * 3
+    assert job["description"] == "Label printer: “From: The Testers”: 3 labels"
+    # Nothing to do with Christmas is marked as printed.
+    assert conn.execute("SELECT COUNT(*) FROM mailing_recipients WHERE label_printed=1").fetchone()[0] == 0
+
+    # "Change the text" brings the text back.
+    page = html.unescape(client.get(f"/labels/custom?job={job['id']}").text)
+    assert "From: The Testers\n12 Example Road" in page and 'value="3"' in page
+
+
+def test_write_a_label_preview_then_print(client, conn, sent):
+    import json
+    _enable(client)
+    r = client.post("/labels/custom", data={"text": "Fragile", "copies": "1", "output": "thermal",
+                                            "action": "preview"})
+    assert not sent and "🖨️ Print</button>" in r.text and "/preview/0.png" in r.text
+    job = conn.execute("SELECT id, spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()
+    assert json.loads(job["spec"])["sent"] is False
+    assert client.get(f"/labels/job/{job['id']}/preview/0.png").headers["content-type"] == "image/png"
+    r = client.post(f"/labels/job/{job['id']}/thermal")
+    assert len(sent) == 1 and "Print again" in r.text
+    assert "sent" not in json.loads(conn.execute("SELECT spec FROM label_jobs WHERE id=?", (job["id"],)).fetchone()[0])
+
+
+def test_write_a_label_checks_its_input(client, conn, sent):
+    import html
+    n = lambda: conn.execute("SELECT COUNT(*) FROM label_jobs").fetchone()[0]
+    before = n()
+    for data, msg in (({"text": "  \n \n"}, "Type what to print"),
+                      ({"text": "\n".join(f"line {i}" for i in range(9))}, "up to 8 lines"),
+                      ({"text": "x" * 101}, "under 100 characters")):
+        assert msg in html.unescape(client.post("/labels/custom", data=data).text)
+    assert n() == before and not sent
+    # Without the label printer it makes a sheet; copies are kept within bounds.
+    r = client.post("/labels/custom", data={"text": "Hello", "copies": "9999", "output": "thermal", "start": "99"})
+    import json
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+    assert spec["output"] == "sheet" and len(spec["labels"]) == 50 and 1 <= spec["start"] <= 14 and not sent
+    assert "Change the text" in r.text
+    # A job that isn't an own label doesn't fill the form.
+    assert "Hello" not in client.get("/labels/custom?job=abc").text
