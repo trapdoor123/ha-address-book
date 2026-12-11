@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.14
+
+- **Adding a household to this year's Christmas.** A household put on the card list (when it's added, by editing it, or with **Add to card list**) also joins this year's Christmas if it has already been started, with its hand or post setting
+- A household page has **🎄 Send them a card this year** while they aren't on this year's list, for a one-off card without putting them on the list for future years
+- The Christmas page has **➕ Add** at the top, which jumps to **Add to this year** at the bottom
+
 ## 0.2.13
 
 - **Write a label** keeps blank lines between lines of text, so a gap typed into the text appears as a gap on the label (label printer and label sheets). Blank lines at the very top or bottom are left off

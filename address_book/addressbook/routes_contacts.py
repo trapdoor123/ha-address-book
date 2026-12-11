@@ -151,14 +151,32 @@ def household_new(request: Request):
     return render(request, "household_form.html", h=None, address={})
 
 
+def _join_running_christmas(conn, batch: int, hid: int) -> int | None:
+    """Put a household that's on the card list into this year's Christmas, if one has been started and
+    they aren't already being sent a card. Returns the year, or None if nothing changed."""
+    season = christmas.get_season(conn, season_year(date.today()))
+    if season is None:
+        return None
+    r = christmas.household_recipient(conn, season["id"], hid)
+    if r and r["sending"]:
+        return None
+    christmas.add_recipient(conn, batch, season["id"], hid)
+    return season["year"]
+
+
 @router.post("/households/new")
 async def household_create(request: Request, conn=Depends(get_db)):
     form = await request.form()
     fields = _household_fields(form)
+    joined = None
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Added {fields['display_name']}")
         hid = repo.create_household(conn, batch, fields, _address_fields(form))
-    return redirect(request, f"/households/{hid}", "Household added. Now add the people (and pets) who live there.")
+        if fields.get("xmas_on_list"):
+            joined = _join_running_christmas(conn, batch, hid)
+    added = f" Added to Christmas {joined}." if joined else ""
+    return redirect(request, f"/households/{hid}",
+                    f"Household added.{added} Now add the people (and pets) who live there.")
 
 
 XMAS_RECENT_YEARS = 2  # earlier years are folded away on the household page
@@ -202,10 +220,11 @@ async def household_update(request: Request, hid: int, conn=Depends(get_db)):
         batch = audit.start_batch(conn, current_user(request), f"Edited {h['display_name']}")
         changed = repo.update_household(conn, batch, hid, fields)
         repo.correct_address(conn, batch, hid, _address_fields(form))
+        joined = _join_running_christmas(conn, batch, hid) if "xmas_on_list" in changed and fields.get("xmas_on_list") else None
         empty = audit.discard_if_empty(conn, batch)
     suggest = "surname" in changed
-    return redirect(request, f"/households/{hid}" + ("?suggest=1" if suggest else ""),
-                    "No changes" if empty else "Saved")
+    msg = "No changes" if empty else "Saved" + (f". Added to Christmas {joined}" if joined else "")
+    return redirect(request, f"/households/{hid}" + ("?suggest=1" if suggest else ""), msg)
 
 
 @router.get("/households/{hid}/move")

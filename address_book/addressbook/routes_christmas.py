@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from . import audit, birthdays, christmas, relationships, repo
 from .db import get_settings, transaction
-from .routes_contacts import season_year
+from .routes_contacts import _join_running_christmas, season_year
 from .textutil import validate_date_parts
 from .web import current_user, get_db, redirect, render, safe_redirect_path
 
@@ -202,7 +202,8 @@ async def season_add(request: Request, year: int, conn=Depends(get_db)):
             audit.update(conn, batch, "households", hid, {"xmas_on_list": 1})
         audit.discard_if_empty(conn, batch)
     if form.get("next"):
-        msg = f"Card from {h['display_name']} marked as received" if received_only else "Added"
+        msg = (f"Card from {h['display_name']} marked as received" if received_only
+               else f"Added to Christmas {year}")
         return redirect(request, safe_redirect_path(form.get("next"), f"/christmas/{year}"), msg)
     return redirect(request, f"/christmas/{year}", "Added")
 
@@ -230,9 +231,10 @@ async def set_on_list(request: Request, hid: int, conn=Depends(get_db)):
         batch = audit.start_batch(conn, current_user(request),
                                   f"{'Added' if on else 'Removed'} {h['display_name']} {'to' if on else 'from'} the card list")
         audit.update(conn, batch, "households", hid, {"xmas_on_list": on})
+        joined = _join_running_christmas(conn, batch, hid) if on else None
         audit.discard_if_empty(conn, batch)
     back = safe_redirect_path(form.get("back"), f"/households/{hid}")
-    return redirect(request, back, "Card list updated")
+    return redirect(request, back, "Card list updated" + (f". Added to Christmas {joined}" if joined else ""))
 
 
 @router.post("/christmas/{year}/labels")

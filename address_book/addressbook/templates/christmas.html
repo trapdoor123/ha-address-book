@@ -4,7 +4,7 @@
 {% set s = summary %}
 <div class="between">
   <h1>🎄 Christmas {{ year }}</h1>
-  <a href="{{ base }}/christmas/{{ year }}/review">Review ›</a>
+  <span><a href="#add">➕ Add</a> · <a href="{{ base }}/christmas/{{ year }}/review">Review ›</a></span>
 </div>
 
 <div class="stats">
@@ -111,7 +111,7 @@
 <p class="empty">{{ 'All done! 🎉' if show == 'todo' else 'Nothing here.' }}</p>
 {% endfor %}
 
-<div class="card">
+<div class="card" id="add">
   <h3>Add to this year</h3>
   <form method="post" action="{{ base }}/christmas/{{ year }}/add" class="stack">
     <select name="household_id" required aria-label="Household">

@@ -298,3 +298,5 @@ table.years td:first-child, table.years th:first-child { width: 34%; }
   .bday-add .fields button { grid-column: 1 / -1; }
 }
 .bday-add input, .bday-add select { margin: 0; width: 100%; min-height: 38px; padding: 6px; }
+
+.xmas-join { margin: -2px 0 10px; }
