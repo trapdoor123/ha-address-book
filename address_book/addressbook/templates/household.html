@@ -134,6 +134,14 @@
       {% endif %}
     </div>
   </div>
+  {% if not (r and r.sending) %}
+  <form method="post" action="{{ base }}/christmas/{{ xmas_now.year }}/add" class="xmas-join">
+    <input type="hidden" name="household_id" value="{{ h.id }}">
+    <input type="hidden" name="mode" value="send">
+    <input type="hidden" name="next" value="/households/{{ h.id }}">
+    <button class="small">🎄 Send them a card this year</button>
+  </form>
+  {% endif %}
   {% endif %}
   {% if xmas_history %}
   {% macro year_row(y) %}

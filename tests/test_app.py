@@ -909,3 +909,59 @@ def test_no_birthday_list_and_quick_entry(client, conn):
     assert tuple(conn.execute("SELECT bday_day, bday_month, bday_year FROM members WHERE id=?",
                               (mid,)).fetchone()) == (7, 6, 1990)
     assert client.post("/members/999999/birthday", data={"day": "1", "month": "1"}).status_code == 404
+
+
+def test_new_household_on_the_card_list_joins_this_years_christmas(client, conn):
+    import html
+    from addressbook.routes_contacts import season_year
+    import_sample(client)
+    year = season_year(date.today())
+    client.post(f"/christmas/{year}/start")
+    in_season = lambda hid: conn.execute(
+        "SELECT r.sending, r.method FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+        " WHERE m.year=? AND r.household_id=? AND r.deleted_at IS NULL", (year, hid)).fetchone()
+    r = client.post("/households/new", data={"display_name": "The Latecomers", "label_name": "Mr L Latecomer",
+                                             "surname": "Latecomer", "xmas_on_list": "1", "xmas_method": "hand"})
+    assert f"Added to Christmas {year}" in html.unescape(r.text)
+    hid = household_id(conn, "Latecomer")
+    assert tuple(in_season(hid)) == (1, "hand")
+    # Undoing the add takes them out of this year too.
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert in_season(hid) is None
+
+    # Not on the card list: not added, but the household page offers it.
+    client.post("/households/new", data={"display_name": "The Maybes", "label_name": "Ms M Maybe",
+                                         "surname": "Maybe"})
+    hid = household_id(conn, "Maybe")
+    assert in_season(hid) is None
+    page = client.get(f"/households/{hid}").text
+    assert "Send them a card this year" in page and "Add to card list" in page
+    r = client.post(f"/christmas/{year}/add", data={"household_id": hid, "mode": "send",
+                                                     "next": f"/households/{hid}"})
+    assert f"Added to Christmas {year}" in r.text and "Send them a card this year" not in r.text
+    assert in_season(hid)[0] == 1
+    # Just this year: they aren't put on the card list for future years.
+    assert conn.execute("SELECT xmas_on_list FROM households WHERE id=?", (hid,)).fetchone()[0] == 0
+
+    # "Add to card list" on the household page adds them to this year as well.
+    client.post("/households/new", data={"display_name": "The Listers", "label_name": "Mr L Lister",
+                                         "surname": "Lister"})
+    hid = household_id(conn, "Lister")
+    r = client.post(f"/christmas/list/{hid}", data={"on": "1"})
+    assert f"Added to Christmas {year}" in r.text and in_season(hid)[0] == 1
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert in_season(hid) is None
+    assert conn.execute("SELECT xmas_on_list FROM households WHERE id=?", (hid,)).fetchone()[0] == 0
+
+    # Ticking "on the card list" later, by editing, adds them too.
+    client.post("/households/new", data={"display_name": "The Laters", "label_name": "Mr L Later", "surname": "Later"})
+    hid = household_id(conn, "Later")
+    edit = client.get(f"/households/{hid}/edit").text
+    data = {k: v for k, v in re.findall(r'<input[^>]*name="(\w+)"[^>]*value="([^"]*)"', edit)}
+    data.update({"display_name": "The Laters", "label_name": "Mr L Later", "surname": "Later", "xmas_on_list": "1",
+                 "xmas_method": "post"})
+    r = client.post(f"/households/{hid}/edit", data=data)
+    assert f"Added to Christmas {year}" in r.text and in_season(hid)[0] == 1
+    assert "➕ Add</a>" in client.get(f"/christmas/{year}").text
