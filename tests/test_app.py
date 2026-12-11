@@ -965,3 +965,45 @@ def test_new_household_on_the_card_list_joins_this_years_christmas(client, conn)
     r = client.post(f"/households/{hid}/edit", data=data)
     assert f"Added to Christmas {year}" in r.text and in_season(hid)[0] == 1
     assert "➕ Add</a>" in client.get(f"/christmas/{year}").text
+
+
+def test_add_to_this_year_picker_and_missing_choice(client, conn):
+    import json
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    client.post("/households/new", data={"display_name": "The </script> Testers", "label_name": "Mr T Tester",
+                                         "surname": "Tester"})
+    page = client.get(f"/christmas/{year}").text
+    raw = re.search(r'<script type="application/json" data-pick-options>(.*?)</script>', page, re.S).group(1)
+    assert "</script>" not in raw  # names can't break out of the data block
+    pick = json.loads(raw)
+    hid = household_id(conn, "Tester")
+    entry = next(o for o in pick if o["id"] == hid)
+    assert entry["name"] == "Mr T Tester" and "tester" in entry["find"]
+    assert "Add to Christmas" in page and 'class="primary block"' in page
+    r = client.post(f"/christmas/{year}/add", data={"household_id": "", "mode": "send"})
+    assert r.status_code == 200 and "Choose a household to add" in r.text
+    r = client.post(f"/christmas/{year}/add", data={"household_id": "999999", "mode": "send"})
+    assert "Choose a household to add" in r.text
+
+
+def test_find_someone_on_the_christmas_list(client, conn):
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    rid, hid = conn.execute("SELECT r.id, r.household_id FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+                            " WHERE m.year=? AND r.method='post' LIMIT 1", (year,)).fetchone()
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Zebedee", "status": "current"})
+    # Already sent, so not under "To send" - but finding still shows them.
+    conn.execute("UPDATE mailing_recipients SET sent=1 WHERE id=?", (rid,))
+    conn.commit()
+    page = client.get(f"/christmas/{year}").text
+    assert f'id="r{rid}"' not in page and "data-xmas-find" in page
+    page = client.get(f"/christmas/{year}?show=todo&find=zebed").text
+    assert f'id="r{rid}"' in page and page.count('class="recipient"') == 1
+    assert f"/christmas/r/{rid}/toggle/received" in page and "matching “zebed”" in page
+    page = client.get(f"/christmas/{year}?find=nobody+at+all").text
+    assert 'class="recipient"' not in page and "They sent us one" in page
+    page = client.get(f"/christmas/{year}?find=" + "z" * 500).text
+    assert "z" * 101 not in page

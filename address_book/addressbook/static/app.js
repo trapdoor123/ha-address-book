@@ -438,3 +438,108 @@ document.querySelectorAll(".chips").forEach(function (row) {
   const on = row.querySelector("a.on");
   if (on && on.offsetLeft + on.offsetWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - 8;
 });
+
+// "Add to this year" on the Christmas page: type to find a household instead of scrolling a long list.
+// Without this script the plain drop-down list still works.
+document.querySelectorAll("form[data-household-pick]").forEach(function (form) {
+  const select = form.querySelector("[data-pick-select]");
+  const box = form.querySelector("[data-pick-input]");
+  const list = form.querySelector("[data-pick-list]");
+  let options = [];
+  try { options = JSON.parse(form.querySelector("[data-pick-options]").textContent); } catch (err) { return; }
+  select.hidden = true;
+  select.required = false;
+  box.hidden = false;
+  let active = -1;
+
+  function close() { list.hidden = true; list.innerHTML = ""; active = -1; }
+  function choose(o) {
+    select.value = String(o.id);
+    box.value = o.name + (o.where ? " · " + o.where : "");
+    box.classList.add("chosen");
+    close();
+  }
+  function show() {
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    select.value = "";
+    box.classList.remove("chosen");
+    list.innerHTML = "";
+    if (!words.length) { close(); return; }
+    const found = options.filter(function (o) { return words.every(function (w) { return o.find.indexOf(w) >= 0; }); });
+    found.slice(0, 8).forEach(function (o, i) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = "#";
+      a.setAttribute("role", "option");
+      const b = document.createElement("b");
+      b.textContent = o.name;
+      a.appendChild(b);
+      if (o.where) { const s = document.createElement("small"); s.textContent = o.where; a.appendChild(s); }
+      a.addEventListener("click", function (e) { e.preventDefault(); choose(o); });
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    if (!found.length) {
+      const li = document.createElement("li");
+      li.className = "none";
+      li.textContent = "No household matches. Add the household first, from Households.";
+      list.appendChild(li);
+    } else if (found.length > 8) {
+      const li = document.createElement("li");
+      li.className = "none";
+      li.textContent = (found.length - 8) + " more: keep typing to narrow it down";
+      list.appendChild(li);
+    }
+    list.hidden = false;
+    active = -1;
+  }
+  box.addEventListener("input", show);
+  box.addEventListener("keydown", function (e) {
+    const links = Array.from(list.querySelectorAll("a"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!links.length) return;
+      e.preventDefault();
+      active = e.key === "ArrowDown" ? Math.min(links.length - 1, active + 1) : Math.max(0, active - 1);
+      links.forEach(function (a, n) { a.classList.toggle("on", n === active); });
+    } else if (e.key === "Enter" && !list.hidden) {
+      e.preventDefault();
+      if (links[Math.max(active, 0)]) links[Math.max(active, 0)].click();
+    } else if (e.key === "Escape") { close(); }
+  });
+  form.addEventListener("submit", function (e) {
+    if (!select.value) { e.preventDefault(); box.focus(); show(); }
+  });
+  document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
+});
+
+// Find someone on the Christmas list as you type, without scrolling. The list is fetched from the add-on
+// (the same page with ?find=), so it covers everyone this year whichever filter is chosen.
+(function () {
+  const form = document.querySelector("form[data-xmas-find]");
+  if (!form || !document.querySelector("[data-xmas-results]")) return;
+  const box = form.querySelector("input[name=find]");
+  let timer = null, asked = null;
+  async function refresh() {
+    const q = box.value.trim();
+    const url = new URL(form.action, window.location.href);
+    url.searchParams.set("show", form.querySelector("input[name=show]").value);
+    if (q) url.searchParams.set("find", q);
+    asked = url.toString();
+    try {
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (!res.ok || asked !== url.toString()) return;
+      const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      const fresh = doc.querySelector("[data-xmas-results]");
+      const current = document.querySelector("[data-xmas-results]");
+      if (!fresh || !current) return;
+      current.replaceWith(fresh);
+      window.history.replaceState(null, "", url.pathname + url.search);
+    } catch (err) { /* Enter still searches */ }
+  }
+  box.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(refresh, 250); });
+  // On a phone the keyboard takes half the screen: bring the box to the top so the matches show under it.
+  box.addEventListener("focus", function () {
+    setTimeout(function () { form.scrollIntoView({ block: "start", behavior: "smooth" }); }, 250);
+  });
+  form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(timer); refresh(); box.blur(); });
+})();
