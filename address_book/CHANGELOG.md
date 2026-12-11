@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.15
+
+- **Find someone on the Christmas list as you type.** A box above the filters on the Christmas page narrows the list to matching cards (envelope names, people's names, town or postcode) across everyone on this year's list, whichever filter is chosen, so a card that's arrived can be ticked off with **Got one** straight away. Tapping the box brings it to the top of the screen, clear of the keyboard
+- **Add to this year:** type a name, town or postcode to find the household instead of scrolling a long list, and a clear **Add to Christmas** button. After adding, the page goes to the new card
+
 ## 0.2.14
 
 - **Adding a household to this year's Christmas.** A household put on the card list (when it's added, by editing it, or with **Add to card list**) also joins this year's Christmas if it has already been started, with its hand or post setting

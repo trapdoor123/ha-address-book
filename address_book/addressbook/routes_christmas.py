@@ -73,20 +73,32 @@ def season_view(request: Request, year: int, conn=Depends(get_db)):
         "received": [r for r in recips if r["received"]],
     }
     shown = filters[show]
+    find = (request.query_params.get("find") or "").strip()[:100]
+    if find:
+        # Finding someone looks through everyone in this year's list, whichever filter is chosen.
+        words = find.lower().split()
+        shown = [r for r in recips if all(w in _find_text(r) for w in words)]
     groups = [
         ("Overseas post", sorted([r for r in shown if r["method"] == "post" and r["region"] != "uk"],
                                  key=lambda r: (r["deadline"] or {}).get("date", "9"))),
         ("UK post", [r for r in shown if r["method"] == "post" and r["region"] == "uk"]),
         ("By hand", [r for r in shown if r["method"] != "post"]),
     ]
-    if show == "received":
+    if show == "received" and not find:
         groups = [("Cards received", shown)]
     on_list_ids = {r["household_id"] for r in recips}
     others = [h for h in repo.all_households(conn, include_archived=False) if h["id"] not in on_list_ids]
+    # For the "Add to this year" picker: what's shown, and what typing can match.
+    pick = [{"id": int(h["id"]), "name": h["label_name"] or h["display_name"],
+             "where": ", ".join(x for x in ((h["address"] or {}).get("town"), (h["address"] or {}).get("postcode")) if x),
+             "find": " ".join([h["label_name"] or "", h["display_name"] or "", h["surname"] or "",
+                               (h["address"] or {}).get("town") or "", (h["address"] or {}).get("postcode") or "",
+                               *[(m["first_name"] or "") + " " + (m["surname"] or "") for m in h["members"]]]).lower()}
+            for h in others]
     return render(request, "christmas.html", year=year, season=season, summary=christmas.summary(recips),
                   deadlines=christmas.deadline_banner(recips, date.today()),
-                  missing=christmas.missing_deadlines(recips), groups=groups, show=show,
-                  counts={k: len(v) for k, v in filters.items()}, others=others, seasons=all_seasons,
+                  missing=christmas.missing_deadlines(recips), groups=groups, show=show, find=find,
+                  counts={k: len(v) for k, v in filters.items()}, others=others, pick=pick, seasons=all_seasons,
                   is_current=year >= date.today().year - (1 if date.today().month == 1 else 0))
 
 
@@ -162,6 +174,15 @@ async def birthday_card_sent(request: Request, mid: int, year: int, conn=Depends
     return redirect(request, back)
 
 
+def _find_text(r: dict) -> str:
+    """Everything a search on the Christmas list can match for one card: names, people, town, postcode."""
+    h = r["household"]
+    a = h.get("address") or {}
+    people = [f"{m.get('first_name') or ''} {m.get('surname') or ''}" for m in h.get("members") or []]
+    return " ".join([h.get("label_name") or "", h.get("display_name") or "", h.get("surname") or "",
+                     a.get("town") or "", a.get("postcode") or "", r.get("greeting") or "", *people]).lower()
+
+
 def _keep(request: Request) -> str:
     show = request.query_params.get("show")
     return f"?show={show}" if show in SHOW_FILTERS else ""
@@ -191,13 +212,15 @@ async def season_add(request: Request, year: int, conn=Depends(get_db)):
     hid = _int(form.get("household_id"), 0)
     received_only = form.get("mode") == "received"
     season = christmas.get_season(conn, year)
-    h = repo.get_household(conn, hid)
-    if season is None or h is None:
+    if season is None:
         raise HTTPException(404)
+    h = repo.get_household(conn, hid) if hid else None
+    if h is None or h.get("deleted_at"):
+        return redirect(request, f"/christmas/{year}#add", "Choose a household to add")
     with transaction(conn):
         label = f"Christmas {year}: {'card received from' if received_only else 'added'} {h['display_name']}"
         batch = audit.start_batch(conn, current_user(request), label)
-        christmas.add_recipient(conn, batch, season["id"], hid, sending=not received_only, received=received_only)
+        rid = christmas.add_recipient(conn, batch, season["id"], hid, sending=not received_only, received=received_only)
         if not received_only and form.get("remember"):
             audit.update(conn, batch, "households", hid, {"xmas_on_list": 1})
         audit.discard_if_empty(conn, batch)
@@ -205,7 +228,10 @@ async def season_add(request: Request, year: int, conn=Depends(get_db)):
         msg = (f"Card from {h['display_name']} marked as received" if received_only
                else f"Added to Christmas {year}")
         return redirect(request, safe_redirect_path(form.get("next"), f"/christmas/{year}"), msg)
-    return redirect(request, f"/christmas/{year}", "Added")
+    name = h["label_name"] or h["display_name"]
+    if received_only:
+        return redirect(request, f"/christmas/{year}?show=received#r{rid}", f"Card from {name} marked as received")
+    return redirect(request, f"/christmas/{year}#r{rid}", f"Added {name} to Christmas {year}")
 
 
 @router.get("/christmas/{year}/review")

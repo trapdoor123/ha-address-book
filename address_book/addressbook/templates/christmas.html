@@ -53,7 +53,13 @@
 </details>
 {% endif %}
 
-<div class="chips">
+<form method="get" action="{{ base }}/christmas/{{ year }}" class="xmas-find" role="search" data-xmas-find>
+  <input type="hidden" name="show" value="{{ show }}">
+  <input type="search" name="find" value="{{ find }}" placeholder="Find someone on this year's list" aria-label="Find someone on this year's list" autocomplete="off">
+</form>
+<div data-xmas-results>
+{% if find %}<p class="muted">Everyone on this year's list matching “{{ find }}”. <a href="{{ base }}/christmas/{{ year }}?show={{ show }}">Clear</a></p>{% endif %}
+<div class="chips" {{ 'hidden' if find }}>
   {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received')] %}
   <a href="{{ base }}/christmas/{{ year }}?show={{ key }}" class="{{ 'on' if show == key }}">{{ label }} <small>{{ counts[key] }}</small></a>
   {% endfor %}
@@ -68,7 +74,7 @@
 <ul class="list">
   {% for r in rows %}
   {% set h = r.household %}
-  <li class="recipient">
+  <li class="recipient" id="r{{ r.id }}">
     <div class="who">
       <a href="{{ base }}/households/{{ h.id }}" style="color:inherit"><b>{{ h.label_name or h.display_name }}</b></a>
       {% if r.greeting %}<div><small>✍️ {{ r.greeting }}</small></div>{% endif %}
@@ -108,13 +114,19 @@
 </ul>
 </div>
 {% else %}
-<p class="empty">{{ 'All done! 🎉' if show == 'todo' else 'Nothing here.' }}</p>
+<p class="empty">{% if find %}Nobody on this year's list matches “{{ find }}”. If they sent you a card, add them below with <b>They sent us one</b>.{% else %}{{ 'All done! 🎉' if show == 'todo' else 'Nothing here.' }}{% endif %}</p>
 {% endfor %}
+</div>
 
 <div class="card" id="add">
   <h3>Add to this year</h3>
-  <form method="post" action="{{ base }}/christmas/{{ year }}/add" class="stack">
-    <select name="household_id" required aria-label="Household">
+  <form method="post" action="{{ base }}/christmas/{{ year }}/add" class="stack" data-household-pick>
+    <script type="application/json" data-pick-options>{{ pick | tojson }}</script>
+    <div class="pick">
+      <input type="search" data-pick-input placeholder="Type a name, town or postcode" aria-label="Household" autocomplete="off" hidden>
+      <ul class="suggest-list" data-pick-list role="listbox" hidden></ul>
+    </div>
+    <select name="household_id" required aria-label="Household" data-pick-select>
       <option value="">Choose a household…</option>
       {% for h in others %}<option value="{{ h.id }}">{{ h.label_name or h.display_name }}{% if h.address %} · {{ h.address.town or h.address.postcode }}{% endif %}</option>{% endfor %}
     </select>
@@ -123,7 +135,7 @@
       <label><input type="radio" name="mode" value="received"><span>They sent us one</span></label>
     </div>
     <label class="check"><input type="checkbox" name="remember" value="1"> Also put them on the card list for future years</label>
-    <button>Add</button>
+    <button class="primary block">Add to Christmas {{ year }}</button>
   </form>
   <p class="muted" style="margin-bottom:0">Someone new? <a href="{{ base }}/households/new">Add the household</a> first.</p>
 </div>
