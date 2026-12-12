@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.18
+
+- Settings: the example greeting under the side-margin option uses made-up names
+
 ## 0.2.17
 
 - **Greetings beside the labels.** A new option in Settings → Labels prints each card's greeting (the names to write in the card) on its side in the narrow page margin next to its label, on label sheets. It's for printers that print to the edge of the paper, and the greeting stays on the backing sheet when the label is peeled off. It can also be ticked or unticked on each print run, and **Print a test sheet** shows sample greetings so you can see whether your printer reaches the edge. Pet emoji are left out, and very long greetings are shortened to fit
