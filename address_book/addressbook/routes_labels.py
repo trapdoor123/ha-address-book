@@ -8,6 +8,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from . import audit, labels, repo, thermal
+from .textutil import greeting_names
 from .db import get_setting, get_settings, now_iso, set_setting, transaction
 from .web import current_user, get_db, redirect, render
 
@@ -55,9 +56,10 @@ def _resolve(conn, item: str) -> dict | None:
     if h is None:
         return None
     name = repo.member_name(member, title=True) if member else (h["label_name"] or h["display_name"])
+    greeting = "" if member else greeting_names(h["members"])
     return {"item": item, "name": name, "household": h, "address": h["address"],
             "ok": repo.has_address(h["address"]), "recipient_id": recipient["id"] if recipient else None,
-            "by_hand": bool(recipient and recipient["method"] == "hand")}
+            "by_hand": bool(recipient and recipient["method"] == "hand"), "greeting": greeting}
 
 
 @router.get("/labels")
@@ -83,8 +85,9 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     cfg = thermal.config(settings)
     output = "thermal" if cfg["enabled"] and settings.get("label_output") != "sheet" else "sheet"
     any_hand = any(r["by_hand"] for r in resolved)
+    any_greeting = any(r["greeting"] for r in resolved)
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
-                  any_hand=any_hand, label_font_css=labels.font_choice(settings, "thermal_font" if output == "thermal" else "label_font")["css"],
+                  any_hand=any_hand, any_greeting=any_greeting, side_notes_default=bool(settings.get("label_side_notes")), label_font_css=labels.font_choice(settings, "thermal_font" if output == "thermal" else "label_font")["css"],
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 
@@ -98,10 +101,11 @@ async def labels_create(request: Request, conn=Depends(get_db)):
     layout = form.get("layout") if form.get("layout") in labels.LAYOUTS else settings["label_layout"]
     n = labels.per_sheet(layout)
     start = max(1, min(n, _int(form.get("start"), 1)))
-    blocks, corners, recipient_ids = [], [], []
+    blocks, corners, notes, recipient_ids = [], [], [], []
     count = max(0, min(MAX_LABELS, _int(form.get("count"), 0)))
     names_only = form.get("content") == "name"
     mark_hand = form.get("mark_hand") == "1"
+    side_notes = form.get("side_notes") == "1" and output == "sheet"
     for i in range(count):
         if not form.get(f"include_{i}"):
             continue
@@ -116,12 +120,15 @@ async def labels_create(request: Request, conn=Depends(get_db)):
         else:
             blocks.append([name] + repo.address_lines(r["address"], settings["print_county"]))
         corners.append("By hand" if mark_hand and r["by_hand"] else "")
+        notes.append(r["greeting"] if side_notes else "")
         if r["recipient_id"]:
             recipient_ids.append(r["recipient_id"])
     if not blocks:
         return redirect(request, "/labels", "Nothing to print")
     title = (form.get("title") or "")[:100]
-    return await _save_job(request, conn, settings, output, layout, start, blocks, corners, recipient_ids, title)
+    extra = {"side_notes": labels.clean_side_notes(notes, len(blocks))} if any(notes) else None
+    return await _save_job(request, conn, settings, output, layout, start, blocks, corners, recipient_ids, title,
+                           extra=extra)
 
 
 async def _save_job(request: Request, conn, settings: dict, output: str, layout: str, start: int,
@@ -234,6 +241,7 @@ def _job(conn, job_id: int) -> tuple[dict, dict]:
     spec = json.loads(job["spec"])
     spec.setdefault("output", "sheet")
     spec["corners"] = labels.clean_corners(spec.get("corners"), len(spec["labels"]))
+    spec["side_notes"] = labels.clean_side_notes(spec.get("side_notes"), len(spec["labels"]))
     return dict(job), spec
 
 
@@ -285,7 +293,7 @@ def labels_pdf(job_id: int, conn=Depends(get_db)):
     if spec["output"] != "sheet":
         raise HTTPException(404)
     pdf = labels.render(spec["labels"], spec["layout"], spec["start"], spec["offset_x"], spec["offset_y"],
-                        corners=spec["corners"], settings=get_settings(conn))
+                        corners=spec["corners"], settings=get_settings(conn), side_notes=spec["side_notes"])
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="labels-{job_id}.pdf"'})
 

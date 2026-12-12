@@ -24,6 +24,7 @@ Open it from the **Address Book** item in the sidebar. It works the same in the 
    - Print it on plain A4 at **Actual size / 100%**, then hold it against a J8163 sheet.
    - If the text isn't centred, nudge the offsets and test again.
    - **Font** (Sans serif, Serif or Typewriter) and **Text size** (Small, Medium or Large) are set there too, with a sample. The size is the largest used; long names and addresses shrink to fit. The label printer has its own Font and Text size, under Settings → Label printer.
+   - **Print each card's greeting in the page margin beside its label** writes the names to put in the card on their side in the narrow strip at the left and right edges of the sheet. It needs a printer that prints to the edge of the paper: turn it on, print a test sheet, and check the sample greetings appear in full.
 
 Everything you do is recorded in **History** with your Home Assistant name, and any change can be undone. Each import counts as a single change, so you can undo all of it and import again.
 

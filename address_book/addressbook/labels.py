@@ -92,6 +92,36 @@ def label_lines(block) -> list[str]:
     return lines
 
 
+SIDE_NOTE_MAX = 80  # characters of greeting kept for the side margin
+
+
+def clean_side_notes(notes, count: int) -> list[str]:
+    """One plain-text note (or "") per label for the side margin. Characters the PDF fonts can't show,
+    such as the emoji used for pets, are dropped rather than printed as '?'."""
+    notes = notes if isinstance(notes, list) else []
+    out = []
+    for n in (notes + [""] * count)[:count]:
+        text = "".join(ch for ch in str(n or "").replace("’", "'") if ord(ch) < 256)
+        out.append(" ".join(text.split())[:SIDE_NOTE_MAX])
+    return out
+
+
+def _side_note(c, text: str, x_centre: float, y_mid: float, length: float, font: str) -> None:
+    """Write `text` turned on its side, centred in a margin strip beside a label, reading upwards."""
+    size = 7.0
+    while size > 4.5 and stringWidth(text, font, size) > length:
+        size -= 0.5
+    while text and stringWidth(text, font, size) > length:
+        text = text[:-2].rstrip() + "…"
+    c.saveState()
+    c.translate(x_centre, y_mid)
+    c.rotate(90)
+    c.setFont(font, size)
+    c.setFillGray(0)
+    c.drawCentredString(0, -size * 0.35, text)
+    c.restoreState()
+
+
 def clean_corners(corners, count: int) -> list[str]:
     """One allowed corner note (or "") per label, whatever was stored."""
     corners = corners if isinstance(corners, list) else []
@@ -100,10 +130,14 @@ def clean_corners(corners, count: int) -> list[str]:
 
 def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
            offset_x: float = 0.0, offset_y: float = 0.0, outlines: bool = False,
-           corners: list[str] | None = None, settings: dict | None = None) -> bytes:
+           corners: list[str] | None = None, settings: dict | None = None,
+           side_notes: list[str] | None = None) -> bytes:
     """Render label text blocks onto sheets. `start` is the 1-based first label position.
-    `corners` optionally puts a short note (e.g. "By hand") in a label's top-right corner."""
+    `corners` optionally puts a short note (e.g. "By hand") in a label's top-right corner.
+    `side_notes` optionally writes a note (e.g. the card's greeting) on its side in the page margin next
+    to each label of the outer columns, for printers that print to the edge of the paper."""
     corners = clean_corners(corners, len(labels))
+    side_notes = clean_side_notes(side_notes, len(labels))
     font, max_size = font_choice(settings), size_choice(settings)["sheet"]
     lay = LAYOUTS.get(layout, LAYOUTS["avery_j8163"])
     buf = io.BytesIO()
@@ -111,13 +145,22 @@ def render(labels: list[list[str]], layout: str = "avery_j8163", start: int = 1,
     c.setTitle("Address labels")
     n = per_sheet(layout)
     pos = max(1, min(int(start), n)) - 1
-    for block, corner in zip(labels, corners):
+    for block, corner, note in zip(labels, corners, side_notes):
         if pos >= n:
             c.showPage()
             pos = 0
         col, row = pos % lay["cols"], pos // lay["cols"]
         x0 = (lay["left"] + col * lay["pitch_x"] + offset_x) * mm
         y_top = (lay["page_h"] - lay["top"] - row * lay["pitch_y"] - offset_y) * mm
+        if note and col in (0, lay["cols"] - 1):
+            # The margin strip on the outside of the sheet: left of the first column, right of the last.
+            if col == 0:
+                x_centre = (lay["left"] / 2 + offset_x) * mm
+            else:
+                right = lay["left"] + col * lay["pitch_x"] + lay["label_w"]
+                x_centre = ((right + lay["page_w"]) / 2 + offset_x) * mm
+            _side_note(c, note, x_centre, y_top - lay["label_h"] * mm / 2, (lay["label_h"] - 4) * mm,
+                       font["pdf"])
         if outlines:
             c.setStrokeGray(0.75)
             c.roundRect(x0, y_top - lay["label_h"] * mm, lay["label_w"] * mm, lay["label_h"] * mm, 2 * mm)
@@ -154,4 +197,5 @@ def test_sheet(layout: str = "avery_j8163", offset_x: float = 0.0, offset_y: flo
     n = per_sheet(layout)
     blocks = [[f"Label {i + 1}", "Calibration test", f"Offset x {offset_x:+.1f} mm, y {offset_y:+.1f} mm",
                "Text should sit inside the label", "with an even margin all round"] for i in range(n)]
-    return render(blocks, layout, 1, offset_x, offset_y, outlines=True, settings=settings)
+    notes = [f"Greeting for label {i + 1} goes here" for i in range(n)] if (settings or {}).get("label_side_notes") else None
+    return render(blocks, layout, 1, offset_x, offset_y, outlines=True, settings=settings, side_notes=notes)
