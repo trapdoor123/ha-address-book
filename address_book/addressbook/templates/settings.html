@@ -24,6 +24,8 @@ AB1 2CD</div>
   <label for="label_layout">Label sheet</label>
   <select id="label_layout" name="label_layout">{% for k, l in layouts.items() %}<option value="{{ k }}" {{ 'selected' if s.label_layout == k }}>{{ l.name }}</option>{% endfor %}</select>
   {{ font_controls("label_font", "label_text_size", s.label_font, s.label_text_size) }}
+  <label class="check"><input type="checkbox" name="label_side_notes" value="1" {{ 'checked' if s.label_side_notes }}> Print each card's greeting in the page margin beside its label</label>
+  <p class="muted">The names to write in the card (such as "Alexander &amp; Joelle") are printed on their side in the narrow strip at the left and right edges of the sheet, next to each label, and stay on the backing sheet when the label is peeled off. This needs a printer that prints right to the edge of the paper; <b>Print a test sheet</b> shows whether yours does.</p>
   <p class="muted">If printed text doesn't sit centrally on the labels, nudge it. Positive numbers move it right or down; try half a millimetre at a time.</p>
   <div class="grid2">
     <div><label for="ox">Move right (mm)</label><input id="ox" type="number" step="0.5" name="label_offset_x" value="{{ s.label_offset_x }}"></div>

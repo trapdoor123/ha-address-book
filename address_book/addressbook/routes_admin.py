@@ -172,6 +172,7 @@ async def settings_save(request: Request, conn=Depends(get_db)):
             set_setting(conn, "label_offset_x", _float(form.get("label_offset_x"), s["label_offset_x"]))
             set_setting(conn, "label_offset_y", _float(form.get("label_offset_y"), s["label_offset_y"]))
             set_setting(conn, "print_county", bool(form.get("print_county")))
+            set_setting(conn, "label_side_notes", bool(form.get("label_side_notes")))
             if form.get("label_layout") in labels.LAYOUTS:
                 set_setting(conn, "label_layout", form.get("label_layout"))
             if form.get("label_font") in labels.FONTS:

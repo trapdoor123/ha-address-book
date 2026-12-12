@@ -220,6 +220,7 @@ DEFAULT_SETTINGS = {
     "label_offset_y": 0.0,
     "label_font": "sans",
     "label_text_size": "medium",
+    "label_side_notes": False,
     "print_county": True,
     "notify_targets": [],
     "delivery_days_uk": 3,

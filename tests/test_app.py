@@ -1042,3 +1042,42 @@ def test_label_counts_leave_out_cards_already_sent(client, conn):
     # Its own Print label button still works.
     page = client.get(f"/christmas/{year}?show=all").text
     assert f"items=r%3A{b}&" in page
+
+
+def test_greetings_in_the_side_margins_of_label_sheets(client, conn):
+    import json
+    from reportlab.pdfgen import canvas
+    from addressbook import labels
+    from addressbook.db import get_settings
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    page = client.get(loc).text
+    assert 'name="side_notes" value="1" >' in page  # offered, off until switched on in Settings
+    client.post("/settings", data={"section": "labels", "label_layout": "avery_j8163", "label_offset_x": "0",
+                                   "label_offset_y": "0", "label_side_notes": "1"})
+    assert get_settings(conn)["label_side_notes"] is True
+    page = client.get(loc).text
+    assert 'name="side_notes" value="1" checked' in page
+    r = client.post("/labels/create", data=_fill_label_form(page, side_notes="1", output="sheet"))
+    job = re.search(r"/labels/job/(\d+)\.pdf", r.text).group(1)
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs WHERE id=?", (job,)).fetchone()[0])
+    assert len(spec["side_notes"]) == len(spec["labels"]) and any(spec["side_notes"])
+
+    # The notes are drawn turned on their side, in the outer margins only.
+    drawn = []
+    real = canvas.Canvas.drawCentredString
+    canvas.Canvas.drawCentredString = lambda self, x, y, text, *a, **k: (drawn.append(text), real(self, x, y, text, *a, **k))[1]
+    try:
+        assert client.get(f"/labels/job/{job}.pdf").content.startswith(b"%PDF")
+    finally:
+        canvas.Canvas.drawCentredString = real
+    assert drawn == [n for n in spec["side_notes"] if n]
+
+    # Emoji (pets) are dropped, long greetings are cut, and nothing is printed without the option.
+    assert labels.clean_side_notes(["Ben & Rex 🐕", "x" * 300, None], 4) == ["Ben & Rex", "x" * 80, "", ""]
+    r = client.post("/labels/create", data=_fill_label_form(client.get(loc).text, output="sheet"))
+    spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
+    assert "side_notes" not in spec
+    assert client.get("/labels/test.pdf").content.startswith(b"%PDF")

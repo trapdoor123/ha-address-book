@@ -14,6 +14,12 @@
 </form>
 <form method="post" action="{{ base }}/labels/create">
 <input type="hidden" name="content" value="{{ 'name' if names_only else 'full' }}">
+{% if any_greeting and not names_only %}
+<div class="card" {% if thermal.enabled %}data-show-if="output=sheet" {{ 'hidden' if output != 'sheet' }}{% endif %}>
+  <label class="check" style="margin:0"><input type="checkbox" name="side_notes" value="1" {{ 'checked' if side_notes_default }}> Print each card's greeting in the page margin beside its label</label>
+  <p class="muted" style="margin-bottom:0">For printers that print to the edge of the paper. It stays on the backing sheet when the label is peeled off.</p>
+</div>
+{% endif %}
 {% if any_hand %}
 <div class="card">
   <label class="check" style="margin:0"><input type="checkbox" name="mark_hand" value="1" checked> Write <b>By hand</b> in the top-right corner of labels for hand-delivered cards</label>
