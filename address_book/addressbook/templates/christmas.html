@@ -37,7 +37,7 @@
   {% endif %}
   {% if s.no_address %}<a class="btn" href="{{ base }}/households?region=noaddress">{{ s.no_address }} posted card{{ 's' if s.no_address != 1 }} without an address</a>{% endif %}
 </div>
-{% if s.to_label or s.to_label_hand %}<p class="muted"><small>Each button only prints cards that don't have a label yet, so posted and hand-delivered labels come out as separate batches. Posted labels have the address (overseas first); hand-delivered ones have just the name, with an option to add the address.</small></p>{% endif %}
+{% if s.to_label or s.to_label_hand %}<p class="muted"><small>Each button only prints cards that haven't gone yet and don't have a label, so posted and hand-delivered labels come out as separate batches. Posted labels have the address (overseas first); hand-delivered ones have just the name, with an option to add the address.</small></p>{% endif %}
 {% if s.printed_post or s.printed_hand %}
 <details class="card reprint">
   <summary>Need to print labels again?</summary>

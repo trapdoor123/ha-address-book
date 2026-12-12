@@ -274,17 +274,16 @@ async def season_labels(request: Request, year: int, conn=Depends(get_db)):
     recips = christmas.recipients(conn, season, get_settings(conn))
     if method == "hand":
         # Hand-delivered cards don't need an address, so by default their labels carry just the name.
-        todo = [r for r in recips if r["sending"] and r["method"] == "hand" and not r["label_printed"]]
+        todo = [r for r in recips if christmas.needs_label(r, "hand")]
         todo.sort(key=lambda r: (r["household"]["surname"] or "").lower())
         if not todo:
-            return redirect(request, f"/christmas/{year}", "Every hand-delivered card already has a label")
+            return redirect(request, f"/christmas/{year}", "Every hand-delivered card still to give has a label")
         items = ",".join(f"r:{r['id']}" for r in todo)
         return redirect(request, "/labels/prepare", items=items, title=f"Christmas {year}, by hand", names="1")
-    todo = [r for r in recips if r["sending"] and r["method"] == "post" and not r["label_printed"]
-            and r["has_address"] and (method == "post" or r["region"] != "uk")]
+    todo = [r for r in recips if christmas.needs_label(r, "post") and (method == "post" or r["region"] != "uk")]
     todo.sort(key=lambda r: (r["region"] == "uk", (r["household"]["surname"] or "").lower()))
     if not todo:
-        return redirect(request, f"/christmas/{year}", "Every posted card already has a label")
+        return redirect(request, f"/christmas/{year}", "Every card still to post has a label")
     items = ",".join(f"r:{r['id']}" for r in todo)
     return redirect(request, "/labels/prepare", items=items,
                     title=f"Christmas {year}, {'overseas' if method == 'overseas' else 'by post'}")
