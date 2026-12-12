@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.16
+
+- The Christmas label buttons (posted, overseas and hand-delivered) only count and print cards that haven't gone yet. A card already marked as posted or given without a label is left out, so the overseas button matches the cards listed under **Overseas post**. That card's own **Print label** button still works
+
 ## 0.2.15
 
 - **Find someone on the Christmas list as you type.** A box above the filters on the Christmas page narrows the list to matching cards (envelope names, people's names, town or postcode) across everyone on this year's list, whichever filter is chosen, so a card that's arrived can be ticked off with **Got one** straight away. Tapping the box brings it to the top of the screen, clear of the keyboard

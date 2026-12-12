@@ -643,7 +643,7 @@ def test_christmas_hand_delivered_labels_are_a_separate_name_only_batch(client, 
     page = client.get(f"/christmas/{year}").text
     assert "for hand-delivered cards" not in page and "for posted cards" in page
     r = client.post(f"/christmas/{year}/labels", data={"method": "hand"})
-    assert "Every hand-delivered card already has a label" in r.text
+    assert "Every hand-delivered card still to give has a label" in r.text
 
 
 def test_label_prepare_can_switch_between_names_only_and_addresses(client, conn):
@@ -1007,3 +1007,38 @@ def test_find_someone_on_the_christmas_list(client, conn):
     assert 'class="recipient"' not in page and "They sent us one" in page
     page = client.get(f"/christmas/{year}?find=" + "z" * 500).text
     assert "z" * 101 not in page
+
+
+def test_label_counts_leave_out_cards_already_sent(client, conn):
+    from urllib.parse import parse_qs, urlparse
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    every = parse_qs(urlparse(loc).query)["items"][0].split(",")
+    assert len(every) >= 2
+    # Two overseas cards, one already posted without a label.
+    a, b = (int(i[2:]) for i in every[:2])
+    for rid in (a, b):
+        hid = conn.execute("SELECT household_id FROM mailing_recipients WHERE id=?", (rid,)).fetchone()[0]
+        conn.execute("UPDATE addresses SET country='Luxembourg', postcode='L-7771', town='Bissen', line1='1 Rue Test'"
+                     " WHERE household_id=?", (hid,))
+    conn.execute("UPDATE mailing_recipients SET sent=1 WHERE id=?", (b,))
+    conn.commit()
+    abroad = conn.execute(
+        "SELECT COUNT(*) FROM mailing_recipients r JOIN addresses ad ON ad.household_id=r.household_id"
+        " AND ad.valid_to IS NULL AND ad.deleted_at IS NULL JOIN mailings m ON m.id=r.mailing_id"
+        " WHERE m.year=? AND r.method='post' AND r.sent=0 AND ad.country NOT IN ('', 'United Kingdom')",
+        (year,)).fetchone()[0]
+    page = client.get(f"/christmas/{year}").text
+    assert f"Print {abroad} overseas label" in page
+    shown = re.search(r"Overseas post <small class=\"muted\">(\d+)</small>", page).group(1)
+    assert int(shown) == abroad
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "overseas"}, follow_redirects=False).headers["location"]
+    items = parse_qs(urlparse(loc).query)["items"][0].split(",")
+    assert f"r:{a}" in items and f"r:{b}" not in items and len(items) == abroad
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
+    assert f"r:{b}" not in parse_qs(urlparse(loc).query)["items"][0].split(",")
+    # Its own Print label button still works.
+    page = client.get(f"/christmas/{year}?show=all").text
+    assert f"items=r%3A{b}&" in page

@@ -85,6 +85,13 @@ def recipients(conn, mailing: dict, settings: dict) -> list[dict]:
     return out
 
 
+def needs_label(r: dict, method: str) -> bool:
+    """A card the bulk label buttons should print: still to go out this way, with no label yet. Cards
+    already posted or given are left out (they went without one); posted cards also need an address."""
+    return bool(r["sending"] and r["method"] == method and not r["sent"] and not r["label_printed"]
+                and (method == "hand" or r["has_address"]))
+
+
 def summary(recips: list[dict]) -> dict:
     sending = [r for r in recips if r["sending"]]
     post = [r for r in sending if r["method"] == "post"]
@@ -96,10 +103,9 @@ def summary(recips: list[dict]) -> dict:
         "written": sum(1 for r in sending if r["written"]),
         "sent": sum(1 for r in sending if r["sent"]),
         "received": sum(1 for r in recips if r["received"]),
-        "to_label": sum(1 for r in post if not r["label_printed"] and r["has_address"]),
-        "to_label_overseas": sum(1 for r in post if r["region"] != "uk" and not r["label_printed"]
-                                 and r["has_address"]),
-        "to_label_hand": sum(1 for r in sending if r["method"] == "hand" and not r["label_printed"]),
+        "to_label": sum(1 for r in recips if needs_label(r, "post")),
+        "to_label_overseas": sum(1 for r in recips if needs_label(r, "post") and r["region"] != "uk"),
+        "to_label_hand": sum(1 for r in recips if needs_label(r, "hand")),
         "printed_post": sum(1 for r in recips if r["label_printed"] and r["method"] == "post"),
         "printed_hand": sum(1 for r in recips if r["label_printed"] and r["method"] == "hand"),
         "no_address": sum(1 for r in post if not r["has_address"]),
