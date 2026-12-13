@@ -206,9 +206,13 @@ def test_christmas_show_filter_is_allowlisted(client, conn):
     r = client.get("/christmas/2026?show=%3Cscript%3E")
     assert r.status_code == 200 and "<script>" not in r.text
     r = client.post(f"/christmas/r/{rid}/method?show=evil%26x%3D1", data={"method": "hand"}, follow_redirects=False)
-    assert r.headers["location"] == "/christmas/2026"
+    # The unknown filter isn't carried over (only a message and the card's anchor are added).
+    loc = r.headers["location"]
+    assert loc.split("?")[0].split("#")[0] == "/christmas/2026" and "evil" not in loc and "show=" not in loc
+    assert "x=1" not in loc and "&x" not in loc
     r = client.post(f"/christmas/r/{rid}/method?show=all", data={"method": "post"}, follow_redirects=False)
-    assert r.headers["location"] == "/christmas/2026?show=all"
+    # An allowed filter is kept, ahead of the message, and the page goes back to the card.
+    assert r.headers["location"].startswith("/christmas/2026?show=all&msg=") and r.headers["location"].endswith(f"#r{rid}")
     assert client.get("/christmas/99999").status_code == 400
 
 

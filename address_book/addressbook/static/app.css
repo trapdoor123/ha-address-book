@@ -308,3 +308,6 @@ table.years td:first-child, table.years th:first-child { width: 34%; }
 
 .xmas-find { margin: 4px 0 8px; scroll-margin-top: 76px; }
 .xmas-find input { margin: 0; }
+
+.method-switch { margin-top: 4px; }
+.method-switch button { min-height: 30px; padding: 2px 10px; font-size: .85rem; }

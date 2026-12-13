@@ -88,7 +88,13 @@
       {% elif r.sending %}
       <div class="row-label"><a class="btn small" href="{{ base }}/households/{{ h.id }}/edit">✏️ Add the address to print a label</a></div>
       {% endif %}
-      <details style="margin-top:2px"><summary><small class="muted">Options</small></summary>
+      {% if r.sending and not r.sent %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="inline method-switch">
+        <input type="hidden" name="method" value="{{ 'hand' if r.method == 'post' else 'post' }}">
+        <button class="small">{{ '🤝 Deliver by hand instead' if r.method == 'post' else '📮 Post it instead' }}</button>
+      </form>
+      {% endif %}
+      <details style="margin-top:2px"><summary><small class="muted">More options</small></summary>
         <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
           <select name="method" style="width:auto"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
           <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> Every year</label>

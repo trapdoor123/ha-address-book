@@ -197,13 +197,20 @@ async def set_method(request: Request, rid: int, conn=Depends(get_db)):
                      " WHERE r.id=? AND r.deleted_at IS NULL AND m.deleted_at IS NULL", (rid,)).fetchone()
     if r is None or method not in ("hand", "post"):
         raise HTTPException(400)
+    changes = {"method": method}
+    if method != r["method"] and r["label_printed"]:
+        changes["label_printed"] = 0  # a hand-delivered label has no address, and a posted one isn't needed
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Christmas {r['year']}: delivery {method}")
-        audit.update(conn, batch, "mailing_recipients", rid, {"method": method})
+        audit.update(conn, batch, "mailing_recipients", rid, changes)
         if form.get("remember"):
             audit.update(conn, batch, "households", r["household_id"], {"xmas_method": method})
         audit.discard_if_empty(conn, batch)
-    return redirect(request, f"/christmas/{r['year']}" + _keep(request))
+    h = conn.execute("SELECT label_name, display_name FROM households WHERE id=?", (r["household_id"],)).fetchone()
+    msg = None
+    if method != r["method"]:
+        msg = f"{h['label_name'] or h['display_name']}: {'posting' if method == 'post' else 'delivering by hand'} this year"
+    return redirect(request, f"/christmas/{r['year']}" + _keep(request) + f"#r{rid}", msg)
 
 
 @router.post("/christmas/{year}/add")

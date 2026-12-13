@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.26
+
+- **Switch a card between post and hand delivery in one tap.** Each card still to go on the Christmas list has **📮 Post it instead** or **🤝 Deliver by hand instead**. It changes this year only (the household's usual way stays the same; **More options** can change that too), and the page goes back to the card in its new group. A label already printed is marked to print again, since a hand-delivered label has no address
+
 ## 0.2.25
 
 - **Archived households leave this year's Christmas.** A household archived after Christmas has started no longer appears in the cards to send, the post and hand lists, the counts or the label runs. Under **All** it's marked **Archived**. A card already sent or received stays recorded, and unarchiving brings the card back

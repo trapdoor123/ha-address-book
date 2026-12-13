@@ -1284,3 +1284,30 @@ def test_archived_household_drops_out_of_this_years_cards_to_send(client, conn):
     conn.commit()
     client.post(f"/households/{hid}/archive")
     assert f'id="r{rid}"' in client.get(f"/christmas/{year}?show=hand").text
+
+
+def test_switch_a_card_between_post_and_hand_from_the_list(client, conn):
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    rid, hid = conn.execute("SELECT r.id, r.household_id FROM mailing_recipients r JOIN mailings m"
+                            " ON m.id=r.mailing_id WHERE m.year=? AND r.method='hand' AND r.sending=1",
+                            (year,)).fetchone()
+    conn.execute("UPDATE mailing_recipients SET label_printed=1 WHERE id=?", (rid,))
+    conn.commit()
+    page = client.get(f"/christmas/{year}?show=hand").text
+    row = page[page.index(f'id="r{rid}"'):]
+    assert "📮 Post it instead" in row[:4000]
+    r = client.post(f"/christmas/r/{rid}/method?show=hand", data={"method": "post"}, follow_redirects=False)
+    assert r.headers["location"].endswith(f"#r{rid}") and "posting+this+year" in r.headers["location"]
+    row = conn.execute("SELECT method, label_printed FROM mailing_recipients WHERE id=?", (rid,)).fetchone()
+    assert tuple(row) == ("post", 0)  # the name-only hand label won't do for the post
+    # Just this year: the household's usual way is unchanged.
+    assert conn.execute("SELECT xmas_method FROM households WHERE id=?", (hid,)).fetchone()[0] == "hand"
+    page = client.get(f"/christmas/{year}?show=post").text
+    assert "🤝 Deliver by hand instead" in page[page.index(f'id="r{rid}"'):][:4000]
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    row = conn.execute("SELECT method, label_printed FROM mailing_recipients WHERE id=?", (rid,)).fetchone()
+    assert tuple(row) == ("hand", 1)
+    assert client.post(f"/christmas/r/{rid}/method", data={"method": "carrier pigeon"}).status_code == 400
