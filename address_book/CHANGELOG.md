@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.29
+
+- **Tidier Christmas cards.** The actions under each card are one row of small buttons across the full width: **🏷️ Print label** (or **Label printed ✓**, which prints it again), **Switch to hand** or **Switch to post** for this year, and **⋯** for the rest: how they get a card every year, **Not sending this year**, and the label mark
+
 ## 0.2.28
 
 - **When someone passed away.** Setting a person's status to **Passed away** shows **When they passed away** (day, month and year, any of which can be left blank). The household page shows it, as in "Passed away 3 March 2026", and so does the People export

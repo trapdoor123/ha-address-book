@@ -750,7 +750,7 @@ def test_print_one_christmas_card_label_before_the_bulk_run(client, conn):
     client.post(f"/christmas/{year}/start")
     page = client.get(f"/christmas/{year}?show=all").text
     links = [html.unescape(u) for u in re.findall(r'href="([^"]*/labels/prepare\?[^"]+)"', page)]
-    assert links and "Print label" in page and "Print again" not in page
+    assert links and "Print label" in page and "Label printed ✓" not in page
     one = next(u for u in links if "names=0" in u)
     rid = int(parse_qs(urlparse(one).query)["items"][0][2:])
     prep = client.get(one).text
@@ -759,7 +759,7 @@ def test_print_one_christmas_card_label_before_the_bulk_run(client, conn):
     printed = {i for (i,) in conn.execute("SELECT id FROM mailing_recipients WHERE label_printed=1")}
     assert printed == {rid}
     page = client.get(f"/christmas/{year}?show=all").text
-    assert "Print again" in page and "Label printed" in page
+    assert "Label printed ✓" in page
     # The bulk run for posted cards leaves out the one already printed.
     loc = client.post(f"/christmas/{year}/labels", data={"method": "post"}, follow_redirects=False).headers["location"]
     items = parse_qs(urlparse(loc).query)["items"][0].split(",")
@@ -814,8 +814,9 @@ def test_posted_card_without_a_full_address_offers_to_add_it(client, conn):
                  " WHERE household_id=?", (hid,))
     conn.commit()
     page = client.get(f"/christmas/{year}?show=all").text
-    row = page[page.index(f"/christmas/r/{rid}/") - 3000:page.index(f"/christmas/r/{rid}/")]
-    assert f'href="/households/{hid}/edit">✏️ Add the address to print a label' in row
+    row = page[page.index(f'id="r{rid}"'):]
+    row = row[:row.index("</li>")]
+    assert f'href="/households/{hid}/edit">✏️ Add address for a label' in row
     assert f"items=r%3A{rid}&" not in page
 
 
@@ -1297,7 +1298,7 @@ def test_switch_a_card_between_post_and_hand_from_the_list(client, conn):
     conn.commit()
     page = client.get(f"/christmas/{year}?show=hand").text
     row = page[page.index(f'id="r{rid}"'):]
-    assert "📮 Post it instead" in row[:4000]
+    assert "📮 Switch to post" in row[:row.index("</li>")]
     r = client.post(f"/christmas/r/{rid}/method?show=hand", data={"method": "post"}, follow_redirects=False)
     assert r.headers["location"].endswith(f"#r{rid}") and "posting+this+year" in r.headers["location"]
     row = conn.execute("SELECT method, label_printed FROM mailing_recipients WHERE id=?", (rid,)).fetchone()
@@ -1305,7 +1306,8 @@ def test_switch_a_card_between_post_and_hand_from_the_list(client, conn):
     # Just this year: the household's usual way is unchanged.
     assert conn.execute("SELECT xmas_method FROM households WHERE id=?", (hid,)).fetchone()[0] == "hand"
     page = client.get(f"/christmas/{year}?show=post").text
-    assert "🤝 Deliver by hand instead" in page[page.index(f'id="r{rid}"'):][:4000]
+    row = page[page.index(f'id="r{rid}"'):]
+    assert "🤝 Switch to hand" in row[:row.index("</li>")]
     batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
     client.post(f"/undo/batch/{batch}")
     row = conn.execute("SELECT method, label_printed FROM mailing_recipients WHERE id=?", (rid,)).fetchone()

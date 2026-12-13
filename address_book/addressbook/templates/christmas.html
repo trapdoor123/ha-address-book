@@ -83,32 +83,6 @@
       <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
       {% if not r.sending %}<div><small class="badge">{{ 'Archived' if h.archived else 'Not sending this year' }}</small></div>{% endif %}
-      {% if r.sending and (r.method == 'hand' or r.has_address) %}
-      <div class="row-label"><a class="btn small {{ 'printed' if r.label_printed }}" href="{{ base }}/labels/prepare?{{ {'items': 'r:%d' % r.id, 'title': 'Christmas %d' % year, 'names': '1' if r.method == 'hand' else '0'} | urlencode }}">🏷️ {{ 'Print again' if r.label_printed else 'Print label' }}</a>{% if r.label_printed %} <small class="muted">Label printed</small>{% endif %}</div>
-      {% elif r.sending %}
-      <div class="row-label"><a class="btn small" href="{{ base }}/households/{{ h.id }}/edit">✏️ Add the address to print a label</a></div>
-      {% endif %}
-      {% if r.sending and not r.sent %}
-      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="inline method-switch">
-        <input type="hidden" name="method" value="{{ 'hand' if r.method == 'post' else 'post' }}">
-        <button class="small">{{ '🤝 Deliver by hand instead' if r.method == 'post' else '📮 Post it instead' }}</button>
-      </form>
-      {% endif %}
-      <details style="margin-top:2px"><summary><small class="muted">More options</small></summary>
-        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="row wrap" style="gap:6px;margin:6px 0">
-          <select name="method" style="width:auto"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
-          <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> Every year</label>
-          <button class="small">Change</button>
-        </form>
-        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sending?show={{ show }}" class="inline">
-          <button class="small">{{ 'Not sending this year' if r.sending else 'Sending after all' }}</button>
-        </form>
-        {% if r.method == 'post' %}
-        <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/label_printed?show={{ show }}" class="inline">
-          <button class="small">{{ 'Label needs reprinting' if r.label_printed else 'Label already done' }}</button>
-        </form>
-        {% endif %}
-      </details>
     </div>
     <div class="toggles">
       {% if r.sending %}
@@ -116,6 +90,37 @@
       <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sent?show={{ show }}" data-toggle data-field="sent"><button class="toggle {{ 'on' if r.sent }}" title="Sent"><b>{{ '📮' if r.method == 'post' else '🤝' }}</b>{{ 'Posted' if r.method == 'post' else 'Given' }}</button></form>
       {% endif %}
       <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/received?show={{ show }}" data-toggle data-field="received"><button class="toggle {{ 'on' if r.received }}" title="Card received"><b>📬</b>Got one</button></form>
+    </div>
+    <div class="row-actions">
+      {% if r.sending and (r.method == 'hand' or r.has_address) %}
+      <a class="chip-btn {{ 'done' if r.label_printed }}" href="{{ base }}/labels/prepare?{{ {'items': 'r:%d' % r.id, 'title': 'Christmas %d' % year, 'names': '1' if r.method == 'hand' else '0'} | urlencode }}" title="{{ 'Print this label again' if r.label_printed else "Print this card's label" }}">🏷️ {{ 'Label printed ✓' if r.label_printed else 'Print label' }}</a>
+      {% elif r.sending %}
+      <a class="chip-btn" href="{{ base }}/households/{{ h.id }}/edit">✏️ Add address for a label</a>
+      {% endif %}
+      {% if r.sending and not r.sent %}
+      <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}" class="inline">
+        <input type="hidden" name="method" value="{{ 'hand' if r.method == 'post' else 'post' }}">
+        <button class="chip-btn">{{ '🤝 Switch to hand' if r.method == 'post' else '📮 Switch to post' }}</button>
+      </form>
+      {% endif %}
+      <details class="more"><summary class="chip-btn" aria-label="More options">⋯</summary>
+        <div class="more-body">
+          <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/method?show={{ show }}">
+            <input type="hidden" name="remember" value="1">
+            <small class="muted">Every year:</small>
+            <select name="method" aria-label="How they get a card every year" style="width:auto;margin:0;min-height:30px;padding:2px 8px;font-size:.82rem"><option value="post" {{ 'selected' if r.method == 'post' }}>Post</option><option value="hand" {{ 'selected' if r.method == 'hand' }}>By hand</option></select>
+            <button class="chip-btn">Save</button>
+          </form>
+          <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/sending?show={{ show }}">
+            <button class="chip-btn">{{ 'Not sending this year' if r.sending else 'Sending after all' }}</button>
+          </form>
+          {% if r.method == 'post' %}
+          <form method="post" action="{{ base }}/christmas/r/{{ r.id }}/toggle/label_printed?show={{ show }}">
+            <button class="chip-btn">{{ 'Label needs reprinting' if r.label_printed else 'Label already done' }}</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
     </div>
   </li>
   {% endfor %}
