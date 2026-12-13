@@ -81,6 +81,7 @@ def _member_fields(form) -> dict:
         "remind": 1 if form.get("remind") else 0,
         "lead_days": lead,
         "notes": (form.get("notes") or "").strip(),
+        "xmas_gift": " ".join((form.get("xmas_gift") or "").split())[:repo.XMAS_GIFT_MAX] if kind == "person" else "",
     }
 
 

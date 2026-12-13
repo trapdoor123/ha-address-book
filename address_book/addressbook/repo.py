@@ -11,7 +11,9 @@ ADDRESS_FIELDS = ["line1", "line2", "line3", "line4", "town", "county", "postcod
 HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "tags", "notes",
                     "xmas_on_list", "xmas_method", "archived", "import_notes"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
-                 "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes"]
+                 "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes", "xmas_gift"]
+
+XMAS_GIFT_MAX = 60
 
 GREETINGS = {
     "post": "Card by post",
@@ -309,6 +311,8 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
         changes["bday_year"] = drop["bday_year"]
     if not keep["title"] and drop["title"]:
         changes["title"] = drop["title"]
+    if not (keep.get("xmas_gift") or "").strip() and (drop.get("xmas_gift") or "").strip():
+        changes["xmas_gift"] = drop["xmas_gift"]
     if drop["notes"].strip() and drop["notes"].strip() not in keep["notes"]:
         changes["notes"] = _append_note(keep["notes"], drop["notes"].strip())
     if changes:

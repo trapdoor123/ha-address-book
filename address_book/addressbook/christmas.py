@@ -1,6 +1,7 @@
 """Christmas card seasons (a built-in kind of mailing)."""
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from . import audit, posting, repo
@@ -78,11 +79,29 @@ def recipients(conn, mailing: dict, settings: dict) -> list[dict]:
         r["has_address"] = repo.has_address(addr)
         r["region"] = country_region(addr.get("country", ""))
         r["greeting"] = greeting_names(h["members"])
+        r["gifts"] = christmas_gifts(h["members"])
         r["deadline"] = (posting.deadline_for(dates, addr.get("country", ""), settings["uk_class"])
                          if r["method"] == "post" else None)
         out.append(r)
     out.sort(key=lambda r: (r["household"]["surname"] or r["household"]["display_name"]).lower())
     return out
+
+
+def christmas_gifts(members: list[dict]) -> list[dict]:
+    """People who live in the household and get a Christmas gift from us, with what it is."""
+    return [{"name": m["first_name"] or m["title"] or "?", "gift": m["xmas_gift"].strip()}
+            for m in members if m["kind"] == "person" and m["status"] == "current"
+            and (m.get("xmas_gift") or "").strip()]
+
+
+_MONEY = re.compile(r"£\s*(\d+(?:\.\d{1,2})?)")
+
+
+def gift_total(recips: list[dict]) -> float | None:
+    """The money in this year's gifts (amounts written as £20), or None when none of them is money."""
+    amounts = [float(m.group(1)) for r in recips if r["sending"] for g in r["gifts"]
+               for m in [_MONEY.search(g["gift"])] if m]
+    return sum(amounts) if amounts else None
 
 
 def needs_label(r: dict, method: str) -> bool:
@@ -103,6 +122,8 @@ def summary(recips: list[dict]) -> dict:
         "written": sum(1 for r in sending if r["written"]),
         "sent": sum(1 for r in sending if r["sent"]),
         "received": sum(1 for r in recips if r["received"]),
+        "gifts": sum(len(r["gifts"]) for r in sending),
+        "gift_total": gift_total(recips),
         "to_label": sum(1 for r in recips if needs_label(r, "post")),
         "to_label_overseas": sum(1 for r in recips if needs_label(r, "post") and r["region"] != "uk"),
         "to_label_hand": sum(1 for r in recips if needs_label(r, "hand")),

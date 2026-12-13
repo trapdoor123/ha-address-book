@@ -13,6 +13,7 @@
   <div class="stat"><b>{{ s.sent }}</b><small>Sent</small></div>
   <div class="stat"><b>{{ s.received }}</b><small>Received</small></div>
 </div>
+{% if s.gifts %}<p class="muted">🎁 {{ s.gifts }} Christmas gift{{ 's' if s.gifts != 1 }} to give{% if s.gift_total %} · £{{ '%.2f' | format(s.gift_total) if s.gift_total % 1 else s.gift_total | int }} in money{% endif %} · <a href="{{ base }}/christmas/{{ year }}?show=gifts">See who</a></p>{% endif %}
 <p class="muted">{{ s.post_uk }} UK post · {{ s.post_overseas }} overseas · {{ s.hand }} by hand{% if s.post_uk or s.post_overseas %} → stamps: {{ s.post_uk }} × UK{% if s.post_overseas %}, {{ s.post_overseas }} × international{% endif %}{% endif %}</p>
 
 {% if is_current %}
@@ -60,8 +61,8 @@
 <div data-xmas-results>
 {% if find %}<p class="muted">Everyone on this year's list matching “{{ find }}”. <a href="{{ base }}/christmas/{{ year }}?show={{ show }}">Clear</a></p>{% endif %}
 <div class="chips" {{ 'hidden' if find }}>
-  {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received')] %}
-  <a href="{{ base }}/christmas/{{ year }}?show={{ key }}" class="{{ 'on' if show == key }}">{{ label }} <small>{{ counts[key] }}</small></a>
+  {% for key, label in [('todo', 'To send'), ('all', 'All'), ('post', 'Post'), ('hand', 'By hand'), ('received', 'Received'), ('gifts', '🎁 Gifts')] %}
+  {% if key != 'gifts' or counts.gifts %}<a href="{{ base }}/christmas/{{ year }}?show={{ key }}" class="{{ 'on' if show == key }}">{{ label }} <small>{{ counts[key] }}</small></a>{% endif %}
   {% endfor %}
 </div>
 
@@ -78,6 +79,7 @@
     <div class="who">
       <a href="{{ base }}/households/{{ h.id }}" style="color:inherit"><b>{{ h.label_name or h.display_name }}</b></a>
       {% if r.greeting %}<div><small>✍️ {{ r.greeting }}</small></div>{% endif %}
+      {% if r.gifts and r.sending %}<div class="gift-line"><small>🎁 {% for g in r.gifts %}{{ g.name }} {{ g.gift }}{{ ', ' if not loop.last }}{% endfor %}</small></div>{% endif %}
       <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
       {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}

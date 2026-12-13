@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.19
+
+- **Christmas gifts.** A person can have **At Christmas we also give** (such as "£20") on their page. The Christmas list shows it under the household's card ("🎁 Pip £20, Kit £20"), the top of the page counts the gifts to give with the total in money, and a **🎁 Gifts** filter lists just those cards. The household page shows it next to each person. Only people who live in the household are included
+
 ## 0.2.18
 
 - Settings: the example greeting under the side-margin option uses made-up names

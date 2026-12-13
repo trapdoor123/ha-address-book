@@ -14,7 +14,7 @@ from .web import current_user, get_db, redirect, render, safe_redirect_path
 
 router = APIRouter()
 TOGGLE_FIELDS = {"written", "sent", "received", "label_printed", "sending"}
-SHOW_FILTERS = {"todo", "hand", "post", "all", "received"}
+SHOW_FILTERS = {"todo", "hand", "post", "all", "received", "gifts"}
 
 
 def _int(v, default: int, lo: int | None = None, hi: int | None = None) -> int:
@@ -71,6 +71,7 @@ def season_view(request: Request, year: int, conn=Depends(get_db)):
         "post": [r for r in sending if r["method"] == "post"],
         "all": sending,
         "received": [r for r in recips if r["received"]],
+        "gifts": [r for r in sending if r["gifts"]],
     }
     shown = filters[show]
     find = (request.query_params.get("find") or "").strip()[:100]

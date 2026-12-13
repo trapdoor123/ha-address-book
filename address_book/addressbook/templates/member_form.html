@@ -30,6 +30,9 @@
   <label class="check" style="margin-top:12px"><input type="checkbox" name="remind" value="1" {{ 'checked' if m.remind }}> Remind me about their birthday</label>
   <label for="lead_days">Days' notice <small class="muted">(blank = default)</small></label>
   <input id="lead_days" name="lead_days" type="number" min="0" max="60" value="{{ m.lead_days if m.lead_days is not none else '' }}">
+  <label for="xmas_gift">At Christmas we also give <small class="muted">(optional)</small></label>
+  <input id="xmas_gift" name="xmas_gift" type="text" maxlength="60" value="{{ m.xmas_gift or '' }}" placeholder="For example £20 or a book token">
+  <p class="muted">Shown next to their card on the Christmas list, so it isn't forgotten.</p>
 </div>
 
 <label for="status">Status</label>

@@ -1081,3 +1081,63 @@ def test_greetings_in_the_side_margins_of_label_sheets(client, conn):
     spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
     assert "side_notes" not in spec
     assert client.get("/labels/test.pdf").content.startswith(b"%PDF")
+
+
+def test_christmas_gifts_for_people(client, conn):
+    import html
+    import_sample(client)
+    year = date.today().year
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Pip", "status": "current",
+                                                         "xmas_gift": "  £20   in a card  " + "x" * 100})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Kit", "status": "current",
+                                                         "xmas_gift": "£15.50"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Gone", "status": "moved_out",
+                                                         "xmas_gift": "£99"})
+    client.post(f"/households/{hid}/members/new", data={"kind": "pet", "first_name": "Rufus", "species": "dog",
+                                                         "xmas_gift": "£5"})
+    gifts = dict(conn.execute("SELECT first_name, xmas_gift FROM members WHERE household_id=?", (hid,)).fetchall())
+    assert gifts["Pip"].startswith("£20 in a card x") and len(gifts["Pip"]) == 60
+    assert gifts["Kit"] == "£15.50" and gifts["Rufus"] == ""
+    page = html.unescape(client.get(f"/households/{hid}").text)
+    assert "🎁 £15.50 at Christmas" in page
+
+    client.post(f"/christmas/{year}/start")
+    page = html.unescape(client.get(f"/christmas/{year}").text)
+    assert "🎁 Pip £20 in a card" in page and "Kit £15.50" in page and "Gone £99" not in page
+    assert "3 Christmas gifts to give" not in page and "2 Christmas gifts to give · £35.50 in money" in page
+    assert "?show=gifts" in page
+    page = client.get(f"/christmas/{year}?show=gifts").text
+    assert page.count('class="recipient"') == 1
+
+    # Merging two records keeps the gift from the one being dropped.
+    from addressbook import repo
+    from addressbook.db import transaction
+    from addressbook import audit
+    keep = conn.execute("SELECT id FROM members WHERE first_name='Gone'").fetchone()[0]
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Gone", "status": "current"})
+    plain = conn.execute("SELECT id FROM members WHERE first_name='Gone' AND xmas_gift=''").fetchone()[0]
+    with transaction(conn):
+        b = audit.start_batch(conn, audit.SYSTEM, "merge")
+        repo.merge_members(conn, b, plain, keep)
+    assert conn.execute("SELECT xmas_gift FROM members WHERE id=?", (plain,)).fetchone()[0] == "£99"
+
+
+def test_older_database_gets_the_christmas_gift_column(tmp_path):
+    import sqlite3
+    from addressbook import db
+    path = tmp_path / "old.db"
+    c = sqlite3.connect(path)
+    c.row_factory = sqlite3.Row
+    db.init_db(c)
+    c.execute("PRAGMA foreign_keys=OFF")
+    c.executescript("CREATE TABLE m2 AS SELECT * FROM members; DROP TABLE members;")
+    cols = [r["name"] for r in c.execute("PRAGMA table_info(m2)") if r["name"] != "xmas_gift"]
+    c.execute(f"CREATE TABLE members AS SELECT {', '.join(cols)} FROM m2")
+    c.execute("DROP TABLE m2")
+    c.execute("PRAGMA user_version=4")
+    c.commit()
+    assert "xmas_gift" not in {r["name"] for r in c.execute("PRAGMA table_info(members)")}
+    db.init_db(c)
+    assert "xmas_gift" in {r["name"] for r in c.execute("PRAGMA table_info(members)")}
+    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION

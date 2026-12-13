@@ -109,6 +109,7 @@ On the Christmas page, choose **Start Christmas 2026**. This copies everyone on 
 Once Christmas has started, anyone you put on the card list joins this year's checklist too: when you add the household, edit it, or tap **Add to card list** on its page. For a one-off card, tap **Send them a card this year** on the household's page instead; they aren't kept on the list for future years. **➕ Add** at the top of the Christmas page does the same from there.
 
 - Tick **written**, **posted/given** and **got one** as you go.
+- If you give someone a Christmas present as well as a card (money for the children, say), fill in **At Christmas we also give** on their page. It shows under the household's card on the Christmas list, with a count and total at the top and a **🎁 Gifts** filter.
 - To find someone quickly (say, when their card arrives), type part of their name, town or postcode in the box above the filters. It searches everyone on this year's list.
 - **Print labels** makes a sheet for every posted card that doesn't have a label yet.
 - The deadline banner shows the last posting dates and how many cards still need to go.
