@@ -17,6 +17,7 @@ from ..textutil import (canonical_country, display_name_for, find_postcode, form
 FIELDS = [
     ("ignore", "Ignore"),
     ("title", "Title (Mr, Mrs…)"),
+    ("label", "Envelope name (used as it is)"),
     ("initial", "Initial or first name"),
     ("last_name", "Surname"),
     ("add1", "Address line 1"),
@@ -77,6 +78,7 @@ def suggest_field(header: str) -> str:
     if re.match(r"^(re?c(ei)?v?e?d|rcvd|recvd|received)\b", h) and year_of(h):
         return "received_year"
     rules = [
+        (r"envelope|label ?name", "label"),
         (r"^title$", "title"),
         (r"initial|first ?name|forename", "initial"),
         (r"last ?name|surname|family ?name", "last_name"),
@@ -244,11 +246,18 @@ def parse(rows: list[list], header_row: int, mapping: list[str], existing: list[
         issues: list[str] = []
         title, initial, last = _text(get("title")), _text(get("initial")), _text(get("last_name"))
         surname = re.sub(r"^(?:[A-Z]\.?\s+)+", "", last).strip()
-        label = re.sub(r"\s+", " ", " ".join(p for p in (title, initial, last) if p)).strip()
-        label = re.sub(r"\s*&\s*$", "", label)
+        given = re.sub(r"\s+", " ", _text(get("label"))).strip()
+        if given:
+            # An envelope name column (as in this add-on's own export) is used as it is.
+            label = given
+            if not surname:
+                surname = re.sub(r"[^\w'’\-]", "", label.split()[-1]) if label.split() else ""
+        else:
+            label = re.sub(r"\s+", " ", " ".join(p for p in (title, initial, last) if p)).strip()
+            label = re.sub(r"\s*&\s*$", "", label)
         if not label:
             issues.append("No name")
-        elif (title and not titles_known(title)) or label.startswith("&") or not last:
+        elif not given and ((title and not titles_known(title)) or label.startswith("&") or not last):
             issues.append("Unusual name layout: check the envelope name")
 
         addr, addr_issues = _parse_address(

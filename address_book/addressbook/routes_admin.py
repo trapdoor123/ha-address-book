@@ -312,6 +312,18 @@ def export_csv(conn=Depends(get_db)):
                     headers={"Content-Disposition": 'attachment; filename="addresses.csv"'})
 
 
+@router.get("/export/people.csv")
+def export_people_csv(conn=Depends(get_db)):
+    return Response(backup.people_csv(conn), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="people.csv"'})
+
+
+@router.get("/export/birthdays.csv")
+def export_birthdays_csv(conn=Depends(get_db)):
+    return Response(backup.birthdays_csv(conn), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="birthdays.csv"'})
+
+
 @router.get("/export/addresses.xlsx")
 def export_xlsx(conn=Depends(get_db)):
     return Response(backup.to_xlsx(conn),

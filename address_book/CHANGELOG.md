@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.27
+
+- **Exports laid out like the spreadsheet import.** Settings → Your data:
+  - **Addresses (CSV)** and the Excel file's **Addresses** sheet have one row per household: envelope name, address, Christmas card and delivery, the people in one column (with (d), (dog) and so on), birthdays, and a **Sent** and **Received** column for each Christmas. The file can be imported again, with the columns matched automatically
+  - **People (CSV)** and the Excel file's **People** sheet have one row per person or pet: birthday, year born, what's sent for their birthday, birthday and Christmas gifts, godchild or godparent, and previous surnames
+  - **Birthdays (CSV)** is in the layout the birthdays import reads
+- The spreadsheet import recognises an **Envelope name** column and uses it as it is
+
 ## 0.2.26
 
 - **Switch a card between post and hand delivery in one tap.** Each card still to go on the Christmas list has **📮 Post it instead** or **🤝 Deliver by hand instead**. It changes this year only (the household's usual way stays the same; **More options** can change that too), and the page goes back to the card in its new group. A label already printed is marked to print again, since a hand-delivered label has no address

@@ -1311,3 +1311,94 @@ def test_switch_a_card_between_post_and_hand_from_the_list(client, conn):
     row = conn.execute("SELECT method, label_printed FROM mailing_recipients WHERE id=?", (rid,)).fetchone()
     assert tuple(row) == ("hand", 1)
     assert client.post(f"/christmas/r/{rid}/method", data={"method": "carrier pigeon"}).status_code == 400
+
+
+def _import_file(client, name: str, data: bytes):
+    r = client.post("/import/excel", files={"file": (name, data)})
+    sid = re.search(r"/import/excel/(\d+)/map", str(r.url)).group(1)
+    sheet = re.search(r'name="sheet"[^>]*>.*?<option value="([^"]+)"', r.text, re.S)
+    form = {"sheet": sheet.group(1) if sheet else "Addresses", "header_row": "0"}
+    for col, opts in re.findall(r'name="(col_\d+)"[^>]*>(.*?)</select>', r.text, re.S):
+        form[col] = re.search(r'value="(\w+)" selected', opts).group(1)
+    r = client.post(f"/import/excel/{sid}/map", data=form)
+    assert r.status_code == 200
+    r = client.post(f"/import/excel/{sid}/commit", data={})
+    assert r.status_code == 200
+    return form
+
+
+def _snapshot(conn):
+    hh = {}
+    for h in conn.execute("SELECT * FROM households WHERE deleted_at IS NULL"):
+        a = conn.execute("SELECT * FROM addresses WHERE household_id=? AND valid_to IS NULL AND deleted_at IS NULL",
+                         (h["id"],)).fetchone()
+        people = sorted((m["first_name"], m["kind"], m["status"]) for m in conn.execute(
+            "SELECT * FROM members WHERE household_id=? AND deleted_at IS NULL", (h["id"],)))
+        cards = sorted((r["year"], r["sent"], r["received"]) for r in conn.execute(
+            "SELECT m.year, r.sent, r.received FROM mailing_recipients r JOIN mailings m ON m.id=r.mailing_id"
+            " WHERE r.household_id=? AND r.deleted_at IS NULL AND (r.sent=1 OR r.received=1)", (h["id"],)))
+        hh[h["label_name"]] = {"surname": h["surname"], "list": h["xmas_on_list"], "method": h["xmas_method"],
+                               "postcode": a["postcode"] if a else "", "line1": a["line1"] if a else "",
+                               "country": a["country"] if a else "", "people": people, "cards": cards}
+    return hh
+
+
+def test_export_can_be_imported_again(client, conn, tmp_path, monkeypatch):
+    import io
+    import openpyxl
+    from fastapi.testclient import TestClient
+    from addressbook.db import connect
+    from addressbook.main import app
+    from conftest import USER
+    import_sample(client)
+    # The sample's pet is called "Rex2" to test an odd spreadsheet layout; real names have no digits.
+    conn.execute("UPDATE members SET first_name='Patch' WHERE first_name='Rex2'")
+    conn.commit()
+    before = _snapshot(conn)
+    xlsx = client.get("/export/addresses.xlsx").content
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx))
+    assert wb.sheetnames == ["Addresses", "People"]
+    header = [c.value for c in wb["Addresses"][1]]
+    assert header[0] == "Envelope name" and "Sent 2021" in header and "Received 2016" in header
+    people = [c.value for c in wb["People"][1]]
+    assert people[:4] == ["Household", "Envelope name", "Title", "First name"]
+    csv_text = client.get("/export/addresses.csv").text
+    assert csv_text.splitlines()[0].startswith("Envelope name,Known as,Surname")
+
+    for name, data in (("addresses.xlsx", xlsx), ("addresses.csv", csv_text.encode())):
+        fresh = tmp_path / name.replace(".", "_")
+        fresh.mkdir()
+        monkeypatch.setenv("DATA_DIR", str(fresh))
+        with TestClient(app) as again:
+            again.headers.update(USER)
+            mapping = _import_file(again, name, data)
+            assert "label" in mapping.values() and "sent_year" in mapping.values()
+            c2 = connect()
+            after = _snapshot(c2)
+            c2.close()
+        for k in before:
+            diff = {f: (after.get(k, {}).get(f), v) for f, v in before[k].items() if after.get(k, {}).get(f) != v}
+            assert not diff, (name, k, diff)
+        assert set(after) == set(before)
+
+
+def test_people_and_birthdays_exports(client, conn):
+    import csv
+    import io
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={
+        "kind": "person", "first_name": "Pip", "status": "current", "bday_day": "3", "bday_month": "4",
+        "bday_year": "2015", "greeting": "gift", "bday_gift": "£10", "xmas_gift": "=£20"})
+    rows = list(csv.DictReader(io.StringIO(client.get("/export/people.csv").text)))
+    pip = next(r for r in rows if r["First name"] == "Pip")
+    assert pip["Birthday"] == "3 April" and pip["Born"] == "2015" and pip["Birthday gift"] == "£10"
+    assert pip["Christmas gift"] == "'=£20" and pip["For their birthday we send"]
+    assert any(r["Person or pet"].startswith("Pet") for r in rows)
+    text = client.get("/export/birthdays.csv").text
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert list(rows[0]) == ["name", "day", "month", "year", "lead_days", "greeting", "note"]
+    assert any(r["name"].startswith("Pip") and r["day"] == "3" and r["greeting"] == "gift" for r in rows)
+    # The birthdays file is accepted by the birthdays import.
+    from addressbook.importers.birthdays import parse_csv
+    assert any(p["name"].startswith("Pip") and p["month"] == 4 for p in parse_csv(text))

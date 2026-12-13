@@ -159,6 +159,10 @@ In Settings → Notifications, enter your phone's notify service, e.g. `mobile_a
 ## Your data
 
 - Data is stored in the add-on's own folder, and Home Assistant backups include it.
-- Settings → Your data has Excel and CSV exports, plus a full JSON backup.
+- Settings → Your data has Excel and CSV exports, plus a full JSON backup:
+  - **Addresses**: one row per household, in the same layout as the spreadsheet import (the people in one column, and whether a Christmas card was sent and received each year). It can be imported again.
+  - **People**: one row per person or pet, with birthdays, gifts and godchildren.
+  - **Birthdays**: the layout the birthdays import reads.
+  - The Excel file has Addresses and People on two sheets.
 - You can restore from a JSON backup on the same page.
 - Deleted households and people go to the **Bin** first.

@@ -149,9 +149,12 @@ AB1 2CD</div>
   <h2>Your data</h2>
   <div class="actions">
     <a class="btn" href="{{ base }}/export/addresses.xlsx" data-download="addresses.xlsx">Export to Excel</a>
-    <a class="btn" href="{{ base }}/export/addresses.csv" data-download="addresses.csv">Export to CSV</a>
+    <a class="btn" href="{{ base }}/export/addresses.csv" data-download="addresses.csv">Addresses (CSV)</a>
+    <a class="btn" href="{{ base }}/export/people.csv" data-download="people.csv">People (CSV)</a>
+    <a class="btn" href="{{ base }}/export/birthdays.csv" data-download="birthdays.csv">Birthdays (CSV)</a>
     <a class="btn" href="{{ base }}/export/backup.json" data-download="address-book-backup.json">Download full backup</a>
   </div>
+  <p class="muted"><b>Addresses</b> has one row per household, laid out like the spreadsheet import: the people in one column, and whether a Christmas card was sent and received each year. It can be imported again. <b>People</b> has one row per person or pet, with birthdays, gifts and godchildren; the Excel file has both, on two sheets. <b>Birthdays</b> is in the layout the birthdays import reads.</p>
   <p class="muted">Home Assistant backups include this add-on's data too.</p>
   <details><summary>Restore from a backup file</summary>
     <form method="post" action="{{ base }}/restore" enctype="multipart/form-data" class="stack">
