@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.23
+
+- Birthday **Gift**s get a **Post by** date on the Birthdays page, worked out the same way as for a card by post, and turn amber and then red as it gets close or passes
+
 ## 0.2.22
 
 - On the Birthdays page, people whose birthday greeting is **Gift** have a **🏷️ Label** button too, for posting the present. **Message only** still has no label, as nothing is posted

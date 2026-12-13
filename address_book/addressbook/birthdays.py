@@ -53,7 +53,7 @@ def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
             "can_label": m["greeting"] in ("post", "hand", "gift") and repo.has_address(addr),
             "post_by": None,
         }
-        if m["greeting"] == "post" and repo.has_address(addr):
+        if m["greeting"] in ("post", "gift") and repo.has_address(addr):  # a gift usually goes in the post too
             item["post_by"] = posting.post_by(nxt, addr.get("country", ""), settings)
         out.append(item)
     sent = card_sent_set(conn)

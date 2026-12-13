@@ -1237,3 +1237,19 @@ def test_birthday_gift_offers_a_label_and_message_only_does_not(client, conn):
     pip = conn.execute("SELECT id FROM members WHERE first_name='Pip'").fetchone()[0]
     kit = conn.execute("SELECT id FROM members WHERE first_name='Kit'").fetchone()[0]
     assert f"items=m:{pip}&" in page and f"items=m:{kit}&" not in page
+
+
+def test_birthday_gift_has_a_post_by_date(client, conn):
+    from addressbook import birthdays
+    from addressbook.db import get_settings
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    soon = date.today() + timedelta(days=20)
+    for name, greeting in (("Pip", "gift"), ("Kit", "hand"), ("Ivo", "post")):
+        client.post(f"/households/{hid}/members/new", data={
+            "kind": "person", "first_name": name, "status": "current", "greeting": greeting, "remind": "1",
+            "bday_day": str(soon.day), "bday_month": str(soon.month)})
+    items = {i["member"]["first_name"]: i for i in birthdays.upcoming(conn, date.today(), 60, get_settings(conn))}
+    assert items["Pip"]["post_by"] == items["Ivo"]["post_by"] and items["Pip"]["post_by"] < soon
+    assert items["Kit"]["post_by"] is None
+    assert "Post by" in client.get("/birthdays").text
