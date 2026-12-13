@@ -11,6 +11,7 @@ import os
 import re
 import socket
 import threading
+import time
 from functools import lru_cache
 from glob import glob
 
@@ -31,7 +32,12 @@ HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9]
 MAX_PT, MIN_PT = 14.0, 7.0
 CORNER_PT = 9.0
 PAD_X_MM, PAD_Y_MM = 4.0, 3.0
+# A printer works through a big job in bursts: its buffer fills, it prints, then it takes more. So a job only
+# fails when the printer accepts nothing at all for SEND_TIMEOUT seconds, however long the whole job takes
+# (up to SEND_LIMIT, so a wedged printer can't hold the page open for ever).
 SEND_TIMEOUT = 20.0
+SEND_LIMIT = 30 * 60.0
+CHUNK = 4096
 
 _FONT_DIR = None
 try:  # ReportLab ships the fonts (Type 1 clones of Helvetica, Times and Courier), so no system fonts are needed
@@ -239,21 +245,43 @@ def usb_devices() -> list[dict]:
     return found
 
 
+class _Progress:
+    """Shared between the thread writing to the printer and the one waiting for it."""
+
+    def __init__(self) -> None:
+        self.last = time.monotonic()
+        self.sent = 0
+
+    def moved(self, n: int) -> None:
+        self.sent += n
+        self.last = time.monotonic()
+
+
 def _with_timeout(fn, what: str) -> None:
+    """Run fn(progress) in a thread. Give up if the printer stops taking data for SEND_TIMEOUT seconds."""
     result: dict = {}
+    progress = _Progress()
 
     def run():
         try:
-            fn()
+            fn(progress)
         except Exception as exc:  # noqa: BLE001 - reported to the user below
             result["error"] = exc
 
     t = threading.Thread(target=run, daemon=True)
     t.start()
-    t.join(SEND_TIMEOUT)
-    if t.is_alive():
-        raise PrinterError(f"The printer didn't take the job within {int(SEND_TIMEOUT)} seconds. "
-                           f"Check it's switched on, has labels and isn't showing an error, then try again.")
+    started = time.monotonic()
+    while True:
+        t.join(min(1.0, SEND_TIMEOUT))
+        if not t.is_alive():
+            break
+        now = time.monotonic()
+        if now - progress.last > SEND_TIMEOUT or now - started > SEND_LIMIT:
+            if progress.sent:
+                raise PrinterError("The printer stopped partway through the job. Check it has labels and isn't "
+                                   "showing an error; some labels may already have printed.")
+            raise PrinterError(f"The printer didn't take the job within {int(SEND_TIMEOUT)} seconds. "
+                               f"Check it's switched on, has labels and isn't showing an error, then try again.")
     if "error" in result:
         exc = result["error"]
         if isinstance(exc, FileNotFoundError):
@@ -270,21 +298,27 @@ def send(data: bytes, cfg: dict) -> None:
         if not host or not valid_host(host):
             raise PrinterError("Set the printer's IP address in Settings first.")
 
-        def go():
+        def go(progress):
             with socket.create_connection((host, port), timeout=10) as s:
-                s.sendall(data)
+                s.settimeout(SEND_TIMEOUT + 5)
+                view = memoryview(data)
+                while view:
+                    n = s.send(view[:CHUNK])
+                    view = view[n:]
+                    progress.moved(n)
         _with_timeout(go, f"{host}:{port}")
         return
     path = cfg["device"]
     if not DEVICE_RE.match(path):
         raise PrinterError("Pick the USB printer in Settings first.")
 
-    def write():
+    def write(progress):
         with open(path, "wb", buffering=0) as f:
             view = memoryview(data)
             while view:
-                n = f.write(view[:65536])
+                n = f.write(view[:CHUNK]) or 0
                 view = view[n:]
+                progress.moved(n)
     _with_timeout(write, path)
 
 

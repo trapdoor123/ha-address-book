@@ -154,7 +154,47 @@ def test_stuck_printer_times_out(monkeypatch):
     from addressbook import thermal
     monkeypatch.setattr(thermal, "SEND_TIMEOUT", 0.2)
     with pytest.raises(thermal.PrinterError, match="didn't take the job"):
-        thermal._with_timeout(lambda: time.sleep(2), "/dev/usb/lp0")
+        thermal._with_timeout(lambda progress: time.sleep(2), "/dev/usb/lp0")
+
+
+def test_slow_printer_that_keeps_taking_data_is_not_an_error(monkeypatch):
+    """A long job goes in bursts as the printer's buffer fills and empties: only a real stall is an error."""
+    from addressbook import thermal
+    monkeypatch.setattr(thermal, "SEND_TIMEOUT", 0.3)
+    def slow(progress):
+        for _ in range(8):  # 1.6 s in all, far past the timeout, but never 0.3 s without progress
+            time.sleep(0.2)
+            progress.moved(100)
+    thermal._with_timeout(slow, "/dev/usb/lp0")
+
+    def stalls(progress):
+        progress.moved(100)
+        time.sleep(2)
+    with pytest.raises(thermal.PrinterError, match="stopped partway"):
+        thermal._with_timeout(stalls, "/dev/usb/lp0")
+
+
+def test_network_printer_gets_the_whole_job_in_pieces():
+    import socket
+    import threading
+    from addressbook import thermal
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    got = bytearray()
+    def accept():
+        conn, _ = server.accept()
+        with conn:
+            while chunk := conn.recv(1000):
+                got.extend(chunk)
+                time.sleep(0.001)
+    t = threading.Thread(target=accept)
+    t.start()
+    data = bytes(range(256)) * 400
+    thermal.send(data, {**_cfg(), "transport": "network", "host": "127.0.0.1", "port": server.getsockname()[1]})
+    t.join(5)
+    server.close()
+    assert bytes(got) == data
 
 
 # ---------------------------------------------------------------- web

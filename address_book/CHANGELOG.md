@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.24
+
+- **Big label printer jobs no longer show a false "Not printed" warning.** A long run goes to the printer in bursts as it prints, and the add-on gave up if the whole job took more than 20 seconds, even though the printer went on to print every label. Now it only reports a problem if the printer takes nothing at all for 20 seconds, and says so if it stops partway through
+
 ## 0.2.23
 
 - Birthday **Gift**s get a **Post by** date on the Birthdays page, worked out the same way as for a card by post, and turn amber and then red as it gets close or passes
