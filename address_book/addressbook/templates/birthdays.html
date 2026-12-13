@@ -40,7 +40,7 @@
   <div class="card" style="padding:4px 14px"><ul class="list">
     {% for b in people %}{% set m = b.member %}
     <li class="between {{ 'gone' if m.status != 'current' }}">
-      <span><a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m.bday_day | ordinal }}</b> · {{ m | member_name }}</a>{% if m.status != 'current' %} <span class="badge">{{ STATUSES.get(m.status, m.status) }}</span>{% endif %}</span>
+      <span><a href="{{ base }}/members/{{ m.id }}/edit" style="color:inherit"><b>{{ m.bday_day | ordinal }}</b> · {{ m | member_name }}</a>{% if m | relation_text %} <span class="badge">{{ m | relation_text }}</span>{% endif %}{% if m.bday_gift %} <small>🎁 {{ m.bday_gift }}</small>{% endif %}{% if m.status != 'current' %} <span class="badge">{{ STATUSES.get(m.status, m.status) }}</span>{% endif %}</span>
       <small class="muted">{{ b.household.display_name }}</small>
     </li>{% endfor %}
   </ul></div>

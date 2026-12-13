@@ -64,6 +64,7 @@ def _member_fields(form) -> dict:
         _int_or_none(form.get("bday_month")),
         _int_or_none(form.get("bday_year")),
     )
+    relation = form.get("relation") if form.get("relation") in repo.RELATIONS and kind == "person" else ""
     lead = _int_or_none(form.get("lead_days"))
     if lead is not None:
         lead = max(0, min(365, lead))
@@ -82,6 +83,9 @@ def _member_fields(form) -> dict:
         "lead_days": lead,
         "notes": (form.get("notes") or "").strip(),
         "xmas_gift": " ".join((form.get("xmas_gift") or "").split())[:repo.XMAS_GIFT_MAX] if kind == "person" else "",
+        "bday_gift": " ".join((form.get("bday_gift") or "").split())[:repo.XMAS_GIFT_MAX] if kind == "person" else "",
+        "relation": relation,
+        "relation_of": " ".join((form.get("relation_of") or "").split())[:repo.RELATION_OF_MAX] if relation else "",
     }
 
 
@@ -346,7 +350,8 @@ def member_new(request: Request, hid: int, conn=Depends(get_db)):
     kind = request.query_params.get("kind", "person")
     return render(request, "member_form.html", h=h, m={"kind": kind, "surname": h["surname"],
                                                        "status": "current", "remind": 1 if kind == "person" else 0,
-                                                       "greeting": "post" if kind == "person" else "none"})
+                                                       "greeting": "post" if kind == "person" else "none"},
+                  whose_options=repo.relation_whose_options(conn))
 
 
 @router.post("/households/{hid}/members/new")
@@ -369,7 +374,7 @@ def member_edit(request: Request, mid: int, conn=Depends(get_db)):
     if m is None or m["deleted_at"]:
         raise HTTPException(404)
     h = _household_or_404(conn, m["household_id"])
-    return render(request, "member_form.html", h=h, m=m,
+    return render(request, "member_form.html", h=h, m=m, whose_options=repo.relation_whose_options(conn),
                   partnerships=relationships.partnerships_of(conn, mid),
                   previous_names=relationships.previous_names(conn, mid))
 

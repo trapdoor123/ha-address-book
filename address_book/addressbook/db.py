@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS households (
@@ -118,6 +118,9 @@ CREATE TABLE IF NOT EXISTS members (
     lead_days INTEGER,
     notes TEXT NOT NULL DEFAULT '',
     xmas_gift TEXT NOT NULL DEFAULT '',
+    bday_gift TEXT NOT NULL DEFAULT '',
+    relation TEXT NOT NULL DEFAULT '',
+    relation_of TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     deleted_at TEXT
@@ -282,8 +285,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     if existing and "import_notes" not in existing:
         conn.execute("ALTER TABLE households ADD COLUMN import_notes TEXT NOT NULL DEFAULT '[]'")
     members = {r["name"] for r in conn.execute("PRAGMA table_info(members)")}
-    if members and "xmas_gift" not in members:
-        conn.execute("ALTER TABLE members ADD COLUMN xmas_gift TEXT NOT NULL DEFAULT ''")
+    for col in ("xmas_gift", "bday_gift", "relation", "relation_of"):  # columns added since the first release
+        if members and col not in members:
+            conn.execute(f"ALTER TABLE members ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
     conn.executescript(SCHEMA)
     if existing and version < 2:
         # 0.1.4: the "Check import" tag is replaced by live data-quality checks

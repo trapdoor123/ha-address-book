@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.20
+
+- **Birthday gifts.** A person can have **For their birthday we also give** (such as "£10" or "a book token"). It's shown on the Birthdays page next to their birthday, and on the household page
+- **Godchildren and godparents.** A person can be marked as a **Godchild** or **Godparent**, with whose (a first name). It shows as a badge, such as "Sam's godchild", on the household page and the Birthdays page. Names already used are offered as one-tap choices
+
 ## 0.2.19
 
 - **Christmas gifts.** A person can have **At Christmas we also give** (such as "£20") on their page. The Christmas list shows it under the household's card ("🎁 Pip £20, Kit £20"), the top of the page counts the gifts to give with the total in money, and a **🎁 Gifts** filter lists just those cards. The household page shows it next to each person. Only people who live in the household are included

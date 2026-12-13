@@ -30,9 +30,21 @@
   <label class="check" style="margin-top:12px"><input type="checkbox" name="remind" value="1" {{ 'checked' if m.remind }}> Remind me about their birthday</label>
   <label for="lead_days">Days' notice <small class="muted">(blank = default)</small></label>
   <input id="lead_days" name="lead_days" type="number" min="0" max="60" value="{{ m.lead_days if m.lead_days is not none else '' }}">
+  <label for="bday_gift">For their birthday we also give <small class="muted">(optional)</small></label>
+  <input id="bday_gift" name="bday_gift" type="text" maxlength="60" value="{{ m.bday_gift or '' }}" placeholder="For example £10 or a book token">
   <label for="xmas_gift">At Christmas we also give <small class="muted">(optional)</small></label>
   <input id="xmas_gift" name="xmas_gift" type="text" maxlength="60" value="{{ m.xmas_gift or '' }}" placeholder="For example £20 or a book token">
-  <p class="muted">Shown next to their card on the Christmas list, so it isn't forgotten.</p>
+  <p class="muted">Gifts are shown with their birthday and next to their card on the Christmas list, so they aren't forgotten.</p>
+  <label for="relation">Godchild or godparent</label>
+  <select id="relation" name="relation">
+    <option value="">Neither</option>
+    {% for k, v in RELATIONS.items() %}<option value="{{ k }}" {{ 'selected' if m.relation == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <div data-hide-if="relation=">
+    <label for="relation_of">Whose? <small class="muted">(a first name, such as your own)</small></label>
+    <input id="relation_of" name="relation_of" type="text" maxlength="40" value="{{ m.relation_of or '' }}">
+    {% if whose_options %}<div class="chips wrap" style="margin-top:6px">{% for o in whose_options %}<button type="button" class="chip" data-fill="#relation_of" data-value="{{ o }}">{{ o }}</button>{% endfor %}</div>{% endif %}
+  </div>
 </div>
 
 <label for="status">Status</label>

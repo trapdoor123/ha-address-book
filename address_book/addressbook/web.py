@@ -170,11 +170,11 @@ def short_places(label: str, keep: int = 2) -> str:
 
 
 templates.env.filters.update(
-    short_places=short_places, nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
+    relation_text=repo.relation_text, short_places=short_places, nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
     ordinal=ordinal, address_lines=repo.address_lines, one_line=repo.one_line_address,
     member_name=repo.member_name,
 )
 templates.env.globals.update(
-    GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES,
+    GREETINGS=repo.GREETINGS, STATUSES=repo.STATUSES, MONTH_NAMES=MONTH_NAMES, RELATIONS=repo.RELATIONS,
     has_address=repo.has_address, COUNTRIES=addresses.COUNTRIES, END_WORDS=relationships.END_WORD, maps_url=addresses.maps_url,
 )

@@ -11,9 +11,34 @@ ADDRESS_FIELDS = ["line1", "line2", "line3", "line4", "town", "county", "postcod
 HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "tags", "notes",
                     "xmas_on_list", "xmas_method", "archived", "import_notes"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
-                 "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes", "xmas_gift"]
+                 "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes", "xmas_gift",
+                 "bday_gift", "relation", "relation_of"]
 
 XMAS_GIFT_MAX = 60
+RELATION_OF_MAX = 40
+
+# How a person is related to us, beyond being in the address book. "relation_of" says whose (a first name).
+RELATIONS = {"godchild": "Godchild", "godparent": "Godparent"}
+
+
+def relation_text(m: dict) -> str:
+    """'Sam's godchild', 'My godparent', 'Godchild', or '' when there's no relationship."""
+    rel = RELATIONS.get(m.get("relation") or "")
+    if not rel:
+        return ""
+    whose = (m.get("relation_of") or "").strip()
+    if not whose:
+        return rel
+    if whose.lower() in ("me", "mine", "my", "us", "ours", "our"):
+        return f"{'Our' if whose.lower() in ('us', 'ours', 'our') else 'My'} {rel.lower()}"
+    return f"{whose}'s {rel.lower()}"
+
+
+def relation_whose_options(conn) -> list[str]:
+    """Names already used for whose godchild or godparent someone is, most used first."""
+    return [r[0] for r in conn.execute(
+        "SELECT relation_of, COUNT(*) n FROM members WHERE deleted_at IS NULL AND relation<>'' AND relation_of<>''"
+        " GROUP BY relation_of ORDER BY n DESC, relation_of LIMIT 6")]
 
 GREETINGS = {
     "post": "Card by post",
@@ -311,8 +336,11 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
         changes["bday_year"] = drop["bday_year"]
     if not keep["title"] and drop["title"]:
         changes["title"] = drop["title"]
-    if not (keep.get("xmas_gift") or "").strip() and (drop.get("xmas_gift") or "").strip():
-        changes["xmas_gift"] = drop["xmas_gift"]
+    for f in ("xmas_gift", "bday_gift"):
+        if not (keep.get(f) or "").strip() and (drop.get(f) or "").strip():
+            changes[f] = drop[f]
+    if not keep.get("relation") and drop.get("relation"):
+        changes.update({"relation": drop["relation"], "relation_of": drop.get("relation_of") or ""})
     if drop["notes"].strip() and drop["notes"].strip() not in keep["notes"]:
         changes["notes"] = _append_note(keep["notes"], drop["notes"].strip())
     if changes:

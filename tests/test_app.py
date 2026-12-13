@@ -1141,3 +1141,38 @@ def test_older_database_gets_the_christmas_gift_column(tmp_path):
     db.init_db(c)
     assert "xmas_gift" in {r["name"] for r in c.execute("PRAGMA table_info(members)")}
     assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+
+
+def test_birthday_gifts_and_godparent_relationships(client, conn):
+    import html
+    from addressbook import repo
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={
+        "kind": "person", "first_name": "Pip", "status": "current", "bday_day": "3", "bday_month": "4",
+        "bday_gift": "£10  book token", "relation": "godchild", "relation_of": "  Hugo  "})
+    client.post(f"/households/{hid}/members/new", data={
+        "kind": "person", "first_name": "Kit", "status": "current", "relation": "godparent", "relation_of": "me"})
+    client.post(f"/households/{hid}/members/new", data={
+        "kind": "person", "first_name": "Odd", "status": "current", "relation": "cousin", "relation_of": "Hugo"})
+    client.post(f"/households/{hid}/members/new", data={
+        "kind": "pet", "first_name": "Rufus", "species": "dog", "relation": "godchild", "bday_gift": "bone"})
+    rows = {r["first_name"]: dict(r) for r in conn.execute(
+        "SELECT first_name, bday_gift, relation, relation_of FROM members WHERE household_id=?", (hid,))}
+    assert rows["Pip"] == {"first_name": "Pip", "bday_gift": "£10 book token", "relation": "godchild",
+                           "relation_of": "Hugo"}
+    assert rows["Odd"]["relation"] == "" and rows["Odd"]["relation_of"] == ""  # not a known relationship
+    assert rows["Rufus"]["relation"] == "" and rows["Rufus"]["bday_gift"] == ""
+    assert repo.relation_text(rows["Pip"]) == "Hugo's godchild"
+    assert repo.relation_text(rows["Kit"]) == "My godparent"
+    assert repo.relation_text({"relation": "godchild", "relation_of": ""}) == "Godchild"
+
+    page = html.unescape(client.get(f"/households/{hid}").text)
+    assert "Hugo's godchild" in page and "My godparent" in page and "🎁 £10 book token on their birthday" in page
+    page = html.unescape(client.get("/birthdays?view=months").text)
+    assert "Hugo's godchild" in page
+    # The person form offers names already used for "whose".
+    mid = conn.execute("SELECT id FROM members WHERE first_name='Kit'").fetchone()[0]
+    form = client.get(f"/members/{mid}/edit").text
+    assert 'data-fill="#relation_of" data-value="Hugo"' in form and 'value="godparent" selected' in form
+    assert repo.relation_whose_options(conn)[:2] in (["Hugo", "me"], ["me", "Hugo"])
