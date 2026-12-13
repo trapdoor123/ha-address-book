@@ -11,6 +11,7 @@ from . import audit, repo
 from .db import SCHEMA_VERSION, now_iso, transaction
 from .relationships import MONTH_NAMES
 from .textutil import format_members
+from .web import status_text
 
 TABLES = ["households", "addresses", "members", "partnerships", "name_history", "birthday_cards", "mailings", "mailing_recipients",
           "quality_acks", "posting_dates",
@@ -86,7 +87,7 @@ def people_rows(conn) -> list[list]:
                 bday = f"{m['bday_day']} {MONTH_NAMES[m['bday_month']]}"
             rows.append([h["display_name"], h["label_name"], m["title"] or "", m["first_name"] or "",
                          m["surname"] or "", "Pet" + (f" ({m['species']})" if m.get("species") else "")
-                         if m["kind"] == "pet" else "Person", repo.STATUSES.get(m["status"], m["status"]),
+                         if m["kind"] == "pet" else "Person", status_text(m),
                          bday, m["bday_year"] or "", repo.GREETINGS.get(m["greeting"], "") if m["kind"] == "person" else "",
                          m.get("bday_gift") or "", m.get("xmas_gift") or "", repo.relation_text(m),
                          ", ".join(dict.fromkeys(previous.get(m["id"], []))), m["notes"] or ""])

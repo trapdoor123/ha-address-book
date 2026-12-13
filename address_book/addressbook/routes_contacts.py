@@ -65,6 +65,14 @@ def _member_fields(form) -> dict:
         _int_or_none(form.get("bday_year")),
     )
     relation = form.get("relation") if form.get("relation") in repo.RELATIONS and kind == "person" else ""
+    died = (None, None, None)
+    if status == "deceased":
+        died = validate_date_parts(_int_or_none(form.get("died_day")), _int_or_none(form.get("died_month")),
+                                   _int_or_none(form.get("died_year")), allow_month_only=True)
+        if died[2] is not None and died[2] > date.today().year:
+            died = (None, None, None)  # not a date in the future
+        elif died[2] is not None and None not in died and date(died[2], died[1], died[0]) > date.today():
+            died = (None, None, None)
     lead = _int_or_none(form.get("lead_days"))
     if lead is not None:
         lead = max(0, min(365, lead))
@@ -87,6 +95,7 @@ def _member_fields(form) -> dict:
         "relation": relation,
         "relation_of": " ".join((form.get("relation_of") or "").split())[:repo.RELATION_OF_MAX] if relation else "",
         "relation_of_id": None,
+        "died_day": died[0], "died_month": died[1], "died_year": died[2],
     }
 
 

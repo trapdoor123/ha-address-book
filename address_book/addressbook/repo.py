@@ -12,7 +12,7 @@ HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "
                     "xmas_on_list", "xmas_method", "archived", "import_notes"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
                  "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes", "xmas_gift",
-                 "bday_gift", "relation", "relation_of", "relation_of_id"]
+                 "bday_gift", "relation", "relation_of", "relation_of_id", "died_day", "died_month", "died_year"]
 
 XMAS_GIFT_MAX = 60
 RELATION_OF_MAX = 40

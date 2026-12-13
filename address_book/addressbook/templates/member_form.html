@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Edit' if m.id else 'Add' }} · Address Book{% endblock %}
 {% block content %}
+{% from "_macros.html" import date_fields %}
 <p><a href="{{ base }}/households/{{ h.id }}">‹ {{ h.display_name }}</a></p>
 <h1>{{ ('Edit ' ~ (m | member_name)) if m.id else ('Add a pet' if m.kind == 'pet' else 'Add a person') }}</h1>
 <form method="post">
@@ -58,6 +59,9 @@
 <select id="status" name="status">
   {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if m.status == k }}>{{ v }}</option>{% endfor %}
 </select>
+<div data-show-if="status=deceased" {{ 'hidden' if m.status != 'deceased' }}>
+  {{ date_fields('died', m.died_day, m.died_month, m.died_year, label='When they passed away') }}
+</div>
 <label for="notes">Notes <small class="muted">(nickname, relationship…)</small></label>
 <input id="notes" name="notes" type="text" value="{{ m.notes or '' }}">
 <div class="actions"><button class="primary">Save</button></div>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.28
+
+- **When someone passed away.** Setting a person's status to **Passed away** shows **When they passed away** (day, month and year, any of which can be left blank). The household page shows it, as in "Passed away 3 March 2026", and so does the People export
+
 ## 0.2.27
 
 - **Exports laid out like the spreadsheet import.** Settings → Your data:

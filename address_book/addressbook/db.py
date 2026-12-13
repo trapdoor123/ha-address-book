@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS households (
@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS members (
     relation TEXT NOT NULL DEFAULT '',
     relation_of TEXT NOT NULL DEFAULT '',
     relation_of_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    died_day INTEGER,
+    died_month INTEGER,
+    died_year INTEGER,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     deleted_at TEXT
@@ -289,6 +292,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     for col in ("xmas_gift", "bday_gift", "relation", "relation_of"):  # columns added since the first release
         if members and col not in members:
             conn.execute(f"ALTER TABLE members ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    for col in ("died_day", "died_month", "died_year"):
+        if members and col not in members:
+            conn.execute(f"ALTER TABLE members ADD COLUMN {col} INTEGER")
     if members and "relation_of_id" not in members:
         conn.execute("ALTER TABLE members ADD COLUMN relation_of_id INTEGER REFERENCES members(id) ON DELETE SET NULL")
     conn.executescript(SCHEMA)

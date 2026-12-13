@@ -133,6 +133,17 @@ def birthday_text(m: dict) -> str:
     return text
 
 
+def status_text(m: dict) -> str:
+    """'Moved out', 'Passed away', or 'Passed away 3 March 2026' when the date is known."""
+    text = repo.STATUSES.get(m.get("status"), m.get("status") or "")
+    if m.get("status") == "deceased":
+        from .relationships import date_text
+        when = date_text(m.get("died_day"), m.get("died_month"), m.get("died_year"))
+        if when:
+            text += f" {when}"
+    return text
+
+
 def age_text(m: dict, today: date | None = None) -> str:
     """'30', or 'about 19' when only an estimated birth year is known; '' if unknown."""
     year = m.get("bday_year")
@@ -170,7 +181,7 @@ def short_places(label: str, keep: int = 2) -> str:
 
 
 templates.env.filters.update(
-    relation_text=repo.relation_text, short_places=short_places, nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text,
+    relation_text=repo.relation_text, short_places=short_places, nice_date=nice_date, when=when, birthday_text=birthday_text, days_text=days_text, age_text=age_text, status_text=status_text,
     ordinal=ordinal, address_lines=repo.address_lines, one_line=repo.one_line_address,
     member_name=repo.member_name,
 )

@@ -1132,7 +1132,7 @@ def test_older_database_gets_the_christmas_gift_column(tmp_path):
     db.init_db(c)
     c.execute("PRAGMA foreign_keys=OFF")
     c.executescript("CREATE TABLE m2 AS SELECT * FROM members; DROP TABLE members;")
-    added = {"xmas_gift", "bday_gift", "relation", "relation_of", "relation_of_id"}
+    added = {"xmas_gift", "bday_gift", "relation", "relation_of", "relation_of_id", "died_day", "died_month", "died_year"}
     cols = [r["name"] for r in c.execute("PRAGMA table_info(m2)") if r["name"] not in added]
     c.execute(f"CREATE TABLE members AS SELECT {', '.join(cols)} FROM m2")
     c.execute("DROP TABLE m2")
@@ -1402,3 +1402,37 @@ def test_people_and_birthdays_exports(client, conn):
     # The birthdays file is accepted by the birthdays import.
     from addressbook.importers.birthdays import parse_csv
     assert any(p["name"].startswith("Pip") and p["month"] == 4 for p in parse_csv(text))
+
+
+def test_date_someone_passed_away(client, conn):
+    import csv
+    import io
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Wren", "status": "current"})
+    mid = conn.execute("SELECT id FROM members WHERE first_name='Wren'").fetchone()[0]
+    form = client.get(f"/members/{mid}/edit").text
+    assert 'name="died_day"' in form and 'data-show-if="status=deceased" hidden' in form
+    died = lambda: tuple(conn.execute("SELECT died_day, died_month, died_year FROM members WHERE id=?",
+                                      (mid,)).fetchone())
+    base = {"kind": "person", "first_name": "Wren", "status": "deceased"}
+    client.post(f"/members/{mid}/edit", data={**base, "died_day": "3", "died_month": "3", "died_year": "2026"})
+    assert died() == (3, 3, 2026)
+    page = client.get(f"/households/{hid}").text
+    assert "Passed away 3 March 2026" in page
+    rows = list(csv.DictReader(io.StringIO(client.get("/export/people.csv").text)))
+    assert next(r for r in rows if r["First name"] == "Wren")["Status"] == "Passed away 3 March 2026"
+    # Only part of the date is fine; impossible or future dates aren't kept.
+    client.post(f"/members/{mid}/edit", data={**base, "died_month": "11", "died_year": "2019"})
+    assert died() == (None, 11, 2019) and "Passed away November 2019" in client.get(f"/households/{hid}").text
+    client.post(f"/members/{mid}/edit", data={**base, "died_day": "31", "died_month": "2", "died_year": "2020"})
+    assert died() == (None, None, 2020)
+    client.post(f"/members/{mid}/edit", data={**base, "died_year": str(date.today().year + 1)})
+    assert died() == (None, None, None)
+    # Not passed away: no date kept.
+    client.post(f"/members/{mid}/edit", data={**base, "died_year": "2018"})
+    client.post(f"/members/{mid}/edit", data={**base, "status": "current", "died_year": "2018"})
+    assert died() == (None, None, None)
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert died() == (None, None, 2018)
