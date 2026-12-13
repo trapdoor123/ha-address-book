@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.30
+
+- Search boxes show a **×** to clear them whenever there's text in them, without tapping into the box first. Clearing updates the list straight away
+
 ## 0.2.29
 
 - **Tidier Christmas cards.** The actions under each card are one row of small buttons across the full width: **🏷️ Print label** (or **Label printed ✓**, which prints it again), **Switch to hand** or **Switch to post** for this year, and **⋯** for the rest: how they get a card every year, **Not sending this year**, and the label mark

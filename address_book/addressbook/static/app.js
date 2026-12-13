@@ -604,3 +604,27 @@ document.querySelectorAll("[data-picker]").forEach(function (wrap) {
   });
   document.addEventListener("click", function (e) { if (!wrap.contains(e.target)) close(); });
 });
+
+// A clear (×) button inside every search box, shown whenever there's text in it, not only while it has focus.
+// Clearing fires an "input" event, so live lists, filters and pickers update as if the text was deleted.
+document.querySelectorAll('input[type="search"]').forEach(function (box) {
+  const wrap = document.createElement("span");
+  wrap.className = "search-wrap";
+  box.parentNode.insertBefore(wrap, box);
+  wrap.appendChild(box);
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "search-clear";
+  clear.setAttribute("aria-label", "Clear");
+  clear.textContent = "×";
+  wrap.appendChild(clear);
+  function update() { wrap.classList.toggle("has-text", box.value !== ""); }
+  box.addEventListener("input", update);
+  clear.addEventListener("click", function () {
+    box.value = "";
+    update();
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.focus();
+  });
+  update();
+});
