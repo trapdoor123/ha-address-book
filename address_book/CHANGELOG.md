@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.22
+
+- On the Birthdays page, people whose birthday greeting is **Gift** have a **🏷️ Label** button too, for posting the present. **Message only** still has no label, as nothing is posted
+
 ## 0.2.21
 
 - **Whose godchild or godparent** is now picked from the people in the address book: type a name and choose from the matches. That person's page lists their godchildren and godparents, and if they're renamed the badges follow. A name typed in before stays as it is until a person is picked

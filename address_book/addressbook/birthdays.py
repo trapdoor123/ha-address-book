@@ -50,7 +50,7 @@ def upcoming(conn, today: date, days: int, settings: dict) -> list[dict]:
         item = {
             "member": m, "household": h, "date": nxt, "days": until,
             "turning": (nxt.year - m["bday_year"]) if m["bday_year"] else None,
-            "can_label": m["greeting"] in ("post", "hand") and repo.has_address(addr),
+            "can_label": m["greeting"] in ("post", "hand", "gift") and repo.has_address(addr),
             "post_by": None,
         }
         if m["greeting"] == "post" and repo.has_address(addr):

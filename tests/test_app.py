@@ -1,6 +1,6 @@
 import io
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from conftest import import_sample
 
@@ -1223,3 +1223,17 @@ def test_whose_godchild_is_a_person_in_the_address_book(client, conn):
     assert conn.execute("SELECT COUNT(*) FROM members WHERE id=?", (hugo,)).fetchone()[0] == 0
     row = conn.execute("SELECT relation, relation_of, relation_of_id FROM members WHERE id=?", (pip["id"],)).fetchone()
     assert tuple(row) == ("godchild", "Hugo", None)
+
+
+def test_birthday_gift_offers_a_label_and_message_only_does_not(client, conn):
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    soon = date.today() + timedelta(days=10)
+    for name, greeting in (("Pip", "gift"), ("Kit", "message")):
+        client.post(f"/households/{hid}/members/new", data={
+            "kind": "person", "first_name": name, "status": "current", "greeting": greeting, "remind": "1",
+            "bday_day": str(soon.day), "bday_month": str(soon.month)})
+    page = client.get("/birthdays").text
+    pip = conn.execute("SELECT id FROM members WHERE first_name='Pip'").fetchone()[0]
+    kit = conn.execute("SELECT id FROM members WHERE first_name='Kit'").fetchone()[0]
+    assert f"items=m:{pip}&" in page and f"items=m:{kit}&" not in page
