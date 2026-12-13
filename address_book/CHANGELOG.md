@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.25
+
+- **Archived households leave this year's Christmas.** A household archived after Christmas has started no longer appears in the cards to send, the post and hand lists, the counts or the label runs. Under **All** it's marked **Archived**. A card already sent or received stays recorded, and unarchiving brings the card back
+
 ## 0.2.24
 
 - **Big label printer jobs no longer show a false "Not printed" warning.** A long run goes to the printer in bursts as it prints, and the add-on gave up if the whole job took more than 20 seconds, even though the printer went on to print every label. Now it only reports a problem if the printer takes nothing at all for 20 seconds, and says so if it stops partway through

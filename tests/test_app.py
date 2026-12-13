@@ -1253,3 +1253,34 @@ def test_birthday_gift_has_a_post_by_date(client, conn):
     assert items["Pip"]["post_by"] == items["Ivo"]["post_by"] and items["Pip"]["post_by"] < soon
     assert items["Kit"]["post_by"] is None
     assert "Post by" in client.get("/birthdays").text
+
+
+def test_archived_household_drops_out_of_this_years_cards_to_send(client, conn):
+    from urllib.parse import parse_qs, urlparse
+    import_sample(client)
+    year = date.today().year
+    client.post(f"/christmas/{year}/start")
+    rows = conn.execute("SELECT r.id, r.household_id, r.method FROM mailing_recipients r JOIN mailings m"
+                        " ON m.id=r.mailing_id WHERE m.year=? AND r.sending=1", (year,)).fetchall()
+    rid, hid, method = next(r for r in rows if r["method"] == "hand")
+    before = client.get(f"/christmas/{year}").text
+    assert f'id="r{rid}"' in before
+    client.post(f"/households/{hid}/archive")
+    assert conn.execute("SELECT archived FROM households WHERE id=?", (hid,)).fetchone()[0] == 1
+    for show in ("todo", "hand", "all"):
+        page = client.get(f"/christmas/{year}?show={show}").text
+        in_list = f'id="r{rid}"' in page
+        assert not in_list or (show == "all" and "Archived</small>" in page)
+    loc = client.post(f"/christmas/{year}/labels", data={"method": "hand"}, follow_redirects=False).headers["location"]
+    if "items=" in loc:
+        assert f"r:{rid}" not in parse_qs(urlparse(loc).query)["items"][0].split(",")
+    # The household page doesn't offer this year's card while archived.
+    assert "Send them a card this year" not in client.get(f"/households/{hid}").text
+    # Nothing is lost: unarchiving brings the card back.
+    client.post(f"/households/{hid}/archive")
+    assert f'id="r{rid}"' in client.get(f"/christmas/{year}").text
+    # A card already sent stays where it was.
+    conn.execute("UPDATE mailing_recipients SET sent=1 WHERE id=?", (rid,))
+    conn.commit()
+    client.post(f"/households/{hid}/archive")
+    assert f'id="r{rid}"' in client.get(f"/christmas/{year}?show=hand").text

@@ -75,6 +75,10 @@ def recipients(conn, mailing: dict, settings: dict) -> list[dict]:
         if h is None:
             continue
         r["household"] = h
+        if h["archived"] and not r["sent"]:
+            # Archived after the season started (someone has died, or a household closed): no card to send
+            # now, so it drops out of the lists, counts and labels. Received cards still show.
+            r["sending"] = 0
         addr = h["address"] or {}
         r["has_address"] = repo.has_address(addr)
         r["region"] = country_region(addr.get("country", ""))

@@ -171,7 +171,8 @@ def _join_running_christmas(conn, batch: int, hid: int) -> int | None:
     """Put a household that's on the card list into this year's Christmas, if one has been started and
     they aren't already being sent a card. Returns the year, or None if nothing changed."""
     season = christmas.get_season(conn, season_year(date.today()))
-    if season is None:
+    h = conn.execute("SELECT archived FROM households WHERE id=?", (hid,)).fetchone()
+    if season is None or h is None or h["archived"]:
         return None
     r = christmas.household_recipient(conn, season["id"], hid)
     if r and r["sending"]:
@@ -211,7 +212,7 @@ def household_detail(request: Request, hid: int, conn=Depends(get_db)):
     season = christmas.get_season(conn, season_year(date.today()))
     xmas_now = None
     xmas_history = christmas.household_history(conn, hid)
-    if season:
+    if season and not h["archived"]:
         xmas_now = {"year": season["year"], "r": christmas.household_recipient(conn, season["id"], hid)}
         xmas_history = [y for y in xmas_history if y["year"] != season["year"]]
     return render(request, "household.html", h=h, greeting=greeting_names(h["members"]),

@@ -82,7 +82,7 @@
       {% if r.gifts and r.sending %}<div class="gift-line"><small>🎁 {% for g in r.gifts %}{{ g.name }} {{ g.gift }}{{ ', ' if not loop.last }}{% endfor %}</small></div>{% endif %}
       <div class="ellipsis"><small>{{ h.address | one_line or 'No address' }}{% if r.method == 'hand' and maps_url(h.address) %} · <a href="{{ maps_url(h.address) }}" target="_blank" rel="noopener noreferrer">🗺️ Map</a>{% endif %}</small></div>
       {% if r.deadline and r.region != 'uk' %}<div><small class="badge amber">Post by {{ r.deadline.date | nice_date }}</small></div>{% endif %}
-      {% if not r.sending %}<div><small class="badge">Not sending this year</small></div>{% endif %}
+      {% if not r.sending %}<div><small class="badge">{{ 'Archived' if h.archived else 'Not sending this year' }}</small></div>{% endif %}
       {% if r.sending and (r.method == 'hand' or r.has_address) %}
       <div class="row-label"><a class="btn small {{ 'printed' if r.label_printed }}" href="{{ base }}/labels/prepare?{{ {'items': 'r:%d' % r.id, 'title': 'Christmas %d' % year, 'names': '1' if r.method == 'hand' else '0'} | urlencode }}">🏷️ {{ 'Print again' if r.label_printed else 'Print label' }}</a>{% if r.label_printed %} <small class="muted">Label printed</small>{% endif %}</div>
       {% elif r.sending %}
