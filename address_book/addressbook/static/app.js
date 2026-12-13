@@ -543,3 +543,64 @@ document.querySelectorAll("form[data-household-pick]").forEach(function (form) {
   });
   form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(timer); refresh(); box.blur(); });
 })();
+
+// Type-ahead pickers that fill a hidden id, such as "Whose?" for godchildren and godparents:
+// <div data-picker> with a JSON list [data-pick-options], a text box [data-pick-input],
+// a hidden [data-pick-value] and a list [data-pick-list].
+document.querySelectorAll("[data-picker]").forEach(function (wrap) {
+  const box = wrap.querySelector("[data-pick-input]");
+  const value = wrap.querySelector("[data-pick-value]");
+  const list = wrap.querySelector("[data-pick-list]");
+  let options = [];
+  try { options = JSON.parse(wrap.querySelector("[data-pick-options]").textContent); } catch (err) { return; }
+  let active = -1;
+  function close() { list.hidden = true; list.innerHTML = ""; active = -1; }
+  function choose(o) {
+    value.value = String(o.id);
+    box.value = o.name;
+    box.classList.add("chosen");
+    close();
+  }
+  function show() {
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    value.value = "";
+    box.classList.remove("chosen");
+    list.innerHTML = "";
+    if (!words.length) { close(); return; }
+    const found = options.filter(function (o) { return words.every(function (w) { return o.find.indexOf(w) >= 0; }); });
+    found.slice(0, 8).forEach(function (o) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = "#";
+      a.setAttribute("role", "option");
+      const b = document.createElement("b");
+      b.textContent = o.name;
+      a.appendChild(b);
+      if (o.where) { const s = document.createElement("small"); s.textContent = o.where; a.appendChild(s); }
+      a.addEventListener("click", function (e) { e.preventDefault(); choose(o); });
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    if (!found.length) {
+      const li = document.createElement("li");
+      li.className = "none";
+      li.textContent = "Nobody in the address book matches";
+      list.appendChild(li);
+    }
+    list.hidden = false;
+  }
+  box.addEventListener("input", show);
+  box.addEventListener("keydown", function (e) {
+    const links = Array.from(list.querySelectorAll("a"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!links.length) return;
+      e.preventDefault();
+      active = e.key === "ArrowDown" ? Math.min(links.length - 1, active + 1) : Math.max(0, active - 1);
+      links.forEach(function (a, n) { a.classList.toggle("on", n === active); });
+    } else if (e.key === "Enter" && !list.hidden) {
+      e.preventDefault();
+      if (links[Math.max(active, 0)]) links[Math.max(active, 0)].click();
+    } else if (e.key === "Escape") { close(); }
+  });
+  document.addEventListener("click", function (e) { if (!wrap.contains(e.target)) close(); });
+});

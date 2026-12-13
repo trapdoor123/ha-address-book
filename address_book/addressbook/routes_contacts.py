@@ -86,7 +86,18 @@ def _member_fields(form) -> dict:
         "bday_gift": " ".join((form.get("bday_gift") or "").split())[:repo.XMAS_GIFT_MAX] if kind == "person" else "",
         "relation": relation,
         "relation_of": " ".join((form.get("relation_of") or "").split())[:repo.RELATION_OF_MAX] if relation else "",
+        "relation_of_id": None,
     }
+
+
+def _link_relation(conn, values: dict, member_id: int | None) -> None:
+    """Point "whose godchild/godparent" at the person picked; their first name is kept for display."""
+    if not values["relation"]:
+        return
+    person = repo.relation_person(conn, values.pop("_relation_pick", None), member_id)
+    if person:
+        values["relation_of_id"] = person["id"]
+        values["relation_of"] = person["first_name"] or values["relation_of"]
 
 
 def _household_or_404(conn, hid: int) -> dict:
@@ -351,7 +362,7 @@ def member_new(request: Request, hid: int, conn=Depends(get_db)):
     return render(request, "member_form.html", h=h, m={"kind": kind, "surname": h["surname"],
                                                        "status": "current", "remind": 1 if kind == "person" else 0,
                                                        "greeting": "post" if kind == "person" else "none"},
-                  whose_options=repo.relation_whose_options(conn))
+                  people=repo.people_to_pick(conn))
 
 
 @router.post("/households/{hid}/members/new")
@@ -361,6 +372,8 @@ async def member_create(request: Request, hid: int, conn=Depends(get_db)):
     m = _member_fields(form)
     if not m["first_name"]:
         return redirect(request, f"/households/{hid}/members/new", "Please enter a name")
+    m["_relation_pick"] = form.get("relation_of_id")
+    _link_relation(conn, m, None)
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Added {m['first_name']} to {h['display_name']}")
         repo.create_member(conn, batch, hid, m)
@@ -374,7 +387,9 @@ def member_edit(request: Request, mid: int, conn=Depends(get_db)):
     if m is None or m["deleted_at"]:
         raise HTTPException(404)
     h = _household_or_404(conn, m["household_id"])
-    return render(request, "member_form.html", h=h, m=m, whose_options=repo.relation_whose_options(conn),
+    whose = repo.relation_person(conn, m.get("relation_of_id"), mid)
+    return render(request, "member_form.html", h=h, m=m, people=repo.people_to_pick(conn, exclude=mid),
+                  whose=whose, related=repo.related_to(conn, mid),
                   partnerships=relationships.partnerships_of(conn, mid),
                   previous_names=relationships.previous_names(conn, mid))
 
@@ -388,9 +403,15 @@ async def member_update(request: Request, mid: int, conn=Depends(get_db)):
     values = _member_fields(form)
     if not values["first_name"]:
         return redirect(request, f"/members/{mid}/edit", "Please enter a name")
+    values["_relation_pick"] = form.get("relation_of_id")
+    _link_relation(conn, values, mid)
     with transaction(conn):
         batch = audit.start_batch(conn, current_user(request), f"Edited {repo.member_name(m)}")
         changed = repo.update_member(conn, batch, mid, values)
+        if "first_name" in changed:
+            # Their godchildren and godparents show their first name.
+            for r in repo.related_to(conn, mid):
+                audit.update(conn, batch, "members", r["id"], {"relation_of": values["first_name"]})
         audit.discard_if_empty(conn, batch)
     suggest = values["kind"] == "person" and bool({"status", "first_name", "surname", "title"} & set(changed))
     return redirect(request, f"/households/{m['household_id']}" + ("?suggest=1" if suggest else ""),

@@ -40,10 +40,17 @@
     <option value="">Neither</option>
     {% for k, v in RELATIONS.items() %}<option value="{{ k }}" {{ 'selected' if m.relation == k }}>{{ v }}</option>{% endfor %}
   </select>
-  <div data-hide-if="relation=">
-    <label for="relation_of">Whose? <small class="muted">(a first name, such as your own)</small></label>
-    <input id="relation_of" name="relation_of" type="text" maxlength="40" value="{{ m.relation_of or '' }}">
-    {% if whose_options %}<div class="chips wrap" style="margin-top:6px">{% for o in whose_options %}<button type="button" class="chip" data-fill="#relation_of" data-value="{{ o }}">{{ o }}</button>{% endfor %}</div>{% endif %}
+  <div data-hide-if="relation=" data-picker>
+    <label for="relation_of">Whose?</label>
+    <script type="application/json" data-pick-options>{{ people | tojson }}</script>
+    <input type="hidden" name="relation_of_id" value="{{ whose.id if whose else '' }}" data-pick-value>
+    <div class="pick">
+      <input id="relation_of" name="relation_of" type="search" maxlength="40" autocomplete="off" data-pick-input
+             value="{{ (whose.first_name ~ ' ' ~ (whose.surname or '')) | trim if whose else (m.relation_of or '') }}"
+             placeholder="Type their name" class="{{ 'chosen' if whose }}">
+      <ul class="suggest-list" data-pick-list role="listbox" hidden></ul>
+    </div>
+    <p class="muted">Pick someone from the address book. If they're not in it yet, add them to their household first.</p>
   </div>
 </div>
 
@@ -55,6 +62,14 @@
 <input id="notes" name="notes" type="text" value="{{ m.notes or '' }}">
 <div class="actions"><button class="primary">Save</button></div>
 </form>
+{% if related %}
+<div class="card" style="margin-top:16px">
+  <b>{{ m.first_name }}'s godchildren and godparents</b>
+  <ul class="list">
+    {% for r in related %}<li><a href="{{ base }}/members/{{ r.id }}/edit">{{ r | member_name }}</a> <small class="muted">· {{ RELATIONS.get(r.relation) }} · {{ r.h_display_name }}</small></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
 {% if m.id and m.kind == 'person' %}
 <div class="card" style="margin-top:16px">
   <div class="between"><b>Partner</b><a class="btn small" href="{{ base }}/members/{{ m.id }}/partner">💍 Married or a partner</a></div>

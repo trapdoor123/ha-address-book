@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.21
+
+- **Whose godchild or godparent** is now picked from the people in the address book: type a name and choose from the matches. That person's page lists their godchildren and godparents, and if they're renamed the badges follow. A name typed in before stays as it is until a person is picked
+
 ## 0.2.20
 
 - **Birthday gifts.** A person can have **For their birthday we also give** (such as "£10" or "a book token"). It's shown on the Birthdays page next to their birthday, and on the household page

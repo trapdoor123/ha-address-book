@@ -12,7 +12,7 @@ HOUSEHOLD_FIELDS = ["display_name", "label_name", "surname", "phone", "email", "
                     "xmas_on_list", "xmas_method", "archived", "import_notes"]
 MEMBER_FIELDS = ["kind", "title", "first_name", "surname", "species", "status", "bday_day",
                  "bday_month", "bday_year", "greeting", "remind", "lead_days", "notes", "xmas_gift",
-                 "bday_gift", "relation", "relation_of"]
+                 "bday_gift", "relation", "relation_of", "relation_of_id"]
 
 XMAS_GIFT_MAX = 60
 RELATION_OF_MAX = 40
@@ -34,11 +34,41 @@ def relation_text(m: dict) -> str:
     return f"{whose}'s {rel.lower()}"
 
 
-def relation_whose_options(conn) -> list[str]:
-    """Names already used for whose godchild or godparent someone is, most used first."""
-    return [r[0] for r in conn.execute(
-        "SELECT relation_of, COUNT(*) n FROM members WHERE deleted_at IS NULL AND relation<>'' AND relation_of<>''"
-        " GROUP BY relation_of ORDER BY n DESC, relation_of LIMIT 6")]
+def people_to_pick(conn, exclude: int | None = None) -> list[dict]:
+    """Everyone in the address book (people, not pets), for "whose godchild" type-ahead boxes."""
+    out = []
+    for r in conn.execute(
+            "SELECT m.id, m.first_name, m.surname, m.title, h.display_name, h.label_name FROM members m"
+            " JOIN households h ON h.id=m.household_id WHERE m.deleted_at IS NULL AND h.deleted_at IS NULL"
+            " AND m.kind='person' AND m.status<>'deceased' ORDER BY lower(m.first_name), lower(m.surname)"):
+        if r["id"] == exclude:
+            continue
+        name = " ".join(p for p in (r["first_name"], r["surname"]) if p) or r["title"] or "?"
+        where = r["display_name"] or r["label_name"] or ""
+        out.append({"id": int(r["id"]), "name": name, "where": where,
+                    "find": " ".join([name, r["title"] or "", where, r["label_name"] or ""]).lower()})
+    return out
+
+
+def relation_person(conn, person_id, member_id: int | None) -> dict | None:
+    """The person someone is a godchild or godparent of, if it's a real, different person."""
+    try:
+        pid = int(person_id)
+    except (TypeError, ValueError):
+        return None
+    if pid == member_id:
+        return None
+    row = conn.execute("SELECT * FROM members WHERE id=? AND deleted_at IS NULL AND kind='person'",
+                       (pid,)).fetchone()
+    return dict(row) if row else None
+
+
+def related_to(conn, member_id: int) -> list[dict]:
+    """People who are someone's godchildren or godparents ("whose" points at this person)."""
+    return [dict(r) for r in conn.execute(
+        "SELECT m.*, h.display_name AS h_display_name FROM members m JOIN households h ON h.id=m.household_id"
+        " WHERE m.relation_of_id=? AND m.relation<>'' AND m.deleted_at IS NULL AND h.deleted_at IS NULL"
+        " ORDER BY m.relation, lower(m.first_name)", (member_id,))]
 
 GREETINGS = {
     "post": "Card by post",
@@ -340,7 +370,8 @@ def merge_members(conn, batch: int, keep_id: int, drop_id: int, birthday_from: s
         if not (keep.get(f) or "").strip() and (drop.get(f) or "").strip():
             changes[f] = drop[f]
     if not keep.get("relation") and drop.get("relation"):
-        changes.update({"relation": drop["relation"], "relation_of": drop.get("relation_of") or ""})
+        changes.update({"relation": drop["relation"], "relation_of": drop.get("relation_of") or "",
+                        "relation_of_id": drop.get("relation_of_id")})
     if drop["notes"].strip() and drop["notes"].strip() not in keep["notes"]:
         changes["notes"] = _append_note(keep["notes"], drop["notes"].strip())
     if changes:

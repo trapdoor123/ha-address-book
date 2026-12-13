@@ -1132,14 +1132,15 @@ def test_older_database_gets_the_christmas_gift_column(tmp_path):
     db.init_db(c)
     c.execute("PRAGMA foreign_keys=OFF")
     c.executescript("CREATE TABLE m2 AS SELECT * FROM members; DROP TABLE members;")
-    cols = [r["name"] for r in c.execute("PRAGMA table_info(m2)") if r["name"] != "xmas_gift"]
+    added = {"xmas_gift", "bday_gift", "relation", "relation_of", "relation_of_id"}
+    cols = [r["name"] for r in c.execute("PRAGMA table_info(m2)") if r["name"] not in added]
     c.execute(f"CREATE TABLE members AS SELECT {', '.join(cols)} FROM m2")
     c.execute("DROP TABLE m2")
     c.execute("PRAGMA user_version=4")
     c.commit()
     assert "xmas_gift" not in {r["name"] for r in c.execute("PRAGMA table_info(members)")}
     db.init_db(c)
-    assert "xmas_gift" in {r["name"] for r in c.execute("PRAGMA table_info(members)")}
+    assert added <= {r["name"] for r in c.execute("PRAGMA table_info(members)")}
     assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
 
 
@@ -1171,8 +1172,54 @@ def test_birthday_gifts_and_godparent_relationships(client, conn):
     assert "Hugo's godchild" in page and "My godparent" in page and "🎁 £10 book token on their birthday" in page
     page = html.unescape(client.get("/birthdays?view=months").text)
     assert "Hugo's godchild" in page
-    # The person form offers names already used for "whose".
     mid = conn.execute("SELECT id FROM members WHERE first_name='Kit'").fetchone()[0]
     form = client.get(f"/members/{mid}/edit").text
-    assert 'data-fill="#relation_of" data-value="Hugo"' in form and 'value="godparent" selected' in form
-    assert repo.relation_whose_options(conn)[:2] in (["Hugo", "me"], ["me", "Hugo"])
+    assert 'value="godparent" selected' in form and "data-picker" in form
+
+
+
+def test_whose_godchild_is_a_person_in_the_address_book(client, conn):
+    import html
+    import json
+    import_sample(client)
+    hid = household_id(conn, "Bloggs")
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Hugo", "surname": "Bloggs",
+                                                         "status": "current"})
+    hugo = conn.execute("SELECT id FROM members WHERE first_name='Hugo'").fetchone()[0]
+    form = client.get(f"/households/{hid}/members/new").text
+    people = json.loads(re.search(r'data-pick-options>(.*?)</script>', form, re.S).group(1))
+    assert any(p["id"] == hugo and p["name"] == "Hugo Bloggs" for p in people)
+    # Picking Hugo links the record; the typed text doesn't matter.
+    client.post(f"/households/{hid}/members/new", data={"kind": "person", "first_name": "Pip", "status": "current",
+                                                         "relation": "godchild", "relation_of": "Hugo Blo",
+                                                         "relation_of_id": str(hugo)})
+    pip = conn.execute("SELECT id, relation_of, relation_of_id FROM members WHERE first_name='Pip'").fetchone()
+    assert (pip["relation_of"], pip["relation_of_id"]) == ("Hugo", hugo)
+    page = html.unescape(client.get(f"/households/{hid}").text)
+    assert "Hugo's godchild" in page
+    # Hugo's page lists his godchild, and the picker doesn't offer Hugo himself.
+    form = html.unescape(client.get(f"/members/{hugo}/edit").text)
+    assert "Hugo's godchildren and godparents" in form and "Pip" in form
+    people = json.loads(re.search(r'data-pick-options>(.*?)</script>', form, re.S).group(1))
+    assert hugo not in [p["id"] for p in people]
+    # Nonsense or self links are ignored.
+    client.post(f"/members/{hugo}/edit", data={"kind": "person", "first_name": "Hugo", "surname": "Bloggs",
+                                               "status": "current", "relation": "godparent",
+                                               "relation_of_id": str(hugo)})
+    assert conn.execute("SELECT relation_of_id FROM members WHERE id=?", (hugo,)).fetchone()[0] is None
+
+    # Renaming Hugo updates how Pip's badge reads, and undo puts it back.
+    client.post(f"/members/{hugo}/edit", data={"kind": "person", "first_name": "Hugh", "surname": "Bloggs",
+                                               "status": "current"})
+    assert conn.execute("SELECT relation_of FROM members WHERE id=?", (pip["id"],)).fetchone()[0] == "Hugh"
+    batch = conn.execute("SELECT id FROM batches ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/undo/batch/{batch}")
+    assert conn.execute("SELECT relation_of FROM members WHERE id=?", (pip["id"],)).fetchone()[0] == "Hugo"
+
+    # Deleting Hugo and emptying the Bin leaves Pip's record intact, unlinked.
+    client.post(f"/members/{hugo}/delete")
+    assert conn.execute("SELECT deleted_at FROM members WHERE id=?", (hugo,)).fetchone()[0]
+    client.post("/bin/empty")
+    assert conn.execute("SELECT COUNT(*) FROM members WHERE id=?", (hugo,)).fetchone()[0] == 0
+    row = conn.execute("SELECT relation, relation_of, relation_of_id FROM members WHERE id=?", (pip["id"],)).fetchone()
+    assert tuple(row) == ("godchild", "Hugo", None)
