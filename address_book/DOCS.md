@@ -150,7 +150,36 @@ A thermal label printer prints labels straight from the add-on, from your phone 
 
 Once it's set up, every **Print labels** page asks where to print: **Label printer** or **Label sheet (PDF)**. It remembers your last choice. The labels page shows a preview of how the labels print, and **Print again** resends them. A sheet you've already made can also be sent to the label printer.
 
-If a virtual machine's printer is switched off and on while Home Assistant is running, the VM may lose it until the device is attached again (or the VM restarts). Leaving the printer switched on avoids this.
+**Switching the printer off (virtual machines):** turning the printer off unplugs it as far as the host is concerned, and libvirt doesn't pass it back to the VM when it comes back on. Printing then says there's no printer at `/dev/usb/lp0`. To attach it again by hand, run this on the host, using the same XML file you used to pass it through (`virsh list` shows the VM's name):
+
+```
+virsh detach-device <vm-name> printer.xml --live
+virsh attach-device <vm-name> printer.xml --live
+```
+
+If the first command says the device isn't there, just run the second. Use `--live` only, so the VM's saved settings aren't changed. Then tap **Print again**; if it still can't find the printer, restart this add-on.
+
+To have the host do this every time the printer is switched on:
+
+1. Copy the XML file to `/etc/libvirt/printer.xml`.
+2. Save this as `/usr/local/bin/label-printer-reattach`, put in your VM's name, and make it executable with `sudo chmod +x /usr/local/bin/label-printer-reattach`:
+
+   ```
+   #!/bin/sh
+   sleep 2
+   virsh -c qemu:///system detach-device <vm-name> /etc/libvirt/printer.xml --live 2>/dev/null
+   virsh -c qemu:///system attach-device <vm-name> /etc/libvirt/printer.xml --live
+   ```
+
+3. Save this as `/etc/udev/rules.d/90-label-printer.rules`, all on one line, with your printer's vendor and product IDs from `lsusb` (these are a Jadens JD-168BT's):
+
+   ```
+   ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="09c6", ATTR{idProduct}=="0245", RUN+="/usr/bin/systemd-run --no-block /usr/local/bin/label-printer-reattach"
+   ```
+
+4. Run `sudo udevadm control --reload`, then switch the printer off and on, wait a few seconds and print a test label.
+
+The rule hands the work to `systemd-run` because udev stops slow jobs it starts itself.
 
 ## Notifications
 
