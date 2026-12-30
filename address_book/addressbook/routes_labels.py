@@ -87,7 +87,7 @@ def labels_prepare(request: Request, conn=Depends(get_db)):
     any_hand = any(r["by_hand"] for r in resolved)
     any_greeting = any(r["greeting"] for r in resolved)
     return render(request, "labels_prepare.html", items=resolved, title=p.get("title", "")[:100], names_only=names_only,
-                  any_hand=any_hand, any_greeting=any_greeting, side_notes_default=bool(settings.get("label_side_notes")), label_font_css=labels.font_choice(settings, "thermal_font" if output == "thermal" else "label_font")["css"],
+                  any_hand=any_hand, any_greeting=any_greeting, side_notes_default=bool(settings.get("label_side_notes")), label_font_css=labels.font_css(settings, output),
                   start=start, layouts=labels.LAYOUTS, layout=settings["label_layout"],
                   per_sheet=labels.per_sheet(settings["label_layout"]), thermal=cfg, output=output)
 

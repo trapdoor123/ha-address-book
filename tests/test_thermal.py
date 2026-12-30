@@ -446,3 +446,44 @@ def test_write_a_label_keeps_blank_lines(client, conn, sent):
                                         "output": "thermal", "action": "print"})
     spec = json.loads(conn.execute("SELECT spec FROM label_jobs ORDER BY id DESC LIMIT 1").fetchone()[0])
     assert spec["labels"] == [["Fragile", "", "This way up"]]
+
+
+def _upright_widths(font, text):
+    """Widths, in dots, of the strokes in `text` along a row a little above the baseline."""
+    from PIL import Image, ImageDraw
+    img = Image.new("1", (1200, 200), 1)
+    ImageDraw.Draw(img).text((20, 120), text, font=font, fill=0, anchor="ls")
+    y = 120 - max(3, round(font.size * 0.2))
+    widths, n = [], 0
+    for x in range(img.width):
+        if img.getpixel((x, y)) == 0:
+            n += 1
+        elif n:
+            widths.append(n)
+            n = 0
+    return widths
+
+
+@pytest.mark.parametrize("dpi", [203, 300])
+def test_sans_serif_strokes_are_all_the_same_number_of_dots(dpi):
+    """Uneven strokes (2, 3 and 4 dots mixed) make the text look lumpy on a label printer."""
+    from addressbook import thermal
+    cfg = {**_cfg(), "dpi": dpi}
+    pt = thermal.MIN_PT
+    while pt <= thermal.MAX_PT:  # every size the text can shrink to
+        font = thermal._font(thermal._px(pt, dpi, cfg["font_scale"]), cfg["font_file"])
+        widths = _upright_widths(font, "lihnmTHIFr")
+        assert len(widths) == 15 and len(set(widths)) == 1, (pt, widths)
+        pt += 0.5
+
+
+def test_lines_of_text_are_drawn_on_whole_dots(monkeypatch):
+    from PIL import ImageDraw
+    from addressbook import thermal
+    seen = []
+    real = ImageDraw.ImageDraw.text
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text",
+                        lambda self, xy, *a, **k: (seen.append(xy), real(self, xy, *a, **k))[1])
+    for lines in (["One"], ["One", "Two"], ["One", "Two", "Three", "Four", "Five"]):
+        thermal.render(lines, _cfg(), corner="By hand")
+    assert len(seen) == 11 and all(float(v).is_integer() for xy in seen for v in xy)

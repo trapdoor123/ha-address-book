@@ -15,11 +15,15 @@ LAYOUTS = {
         "pitch_x": 101.6, "pitch_y": 38.1, "pad_x": 6.0, "pad_y": 3.0,
     },
 }
-# Label fonts. Each is one of the PDF standard fonts for sheets, plus the matching Type 1 file that
-# ReportLab ships, so the label printer (drawn with Pillow) uses the same letter shapes.
+# Label fonts. Each is one of the PDF standard fonts for sheets, plus a font file that ReportLab ships for the
+# label printer (drawn with Pillow). A label printer can only print whole black dots, about 3 to a pen stroke,
+# so its sans serif is Bitstream Vera: its TrueType hinting snaps each stroke to a whole number of dots. The
+# Helvetica outlines have no such hinting, and came out with strokes of 2, 3 and 4 dots mixed together.
+# "scale" evens out apparent size (Vera is a larger design than Helvetica at the same point size).
 FONTS = {
     "sans": {"name": "Sans serif", "pdf": "Helvetica", "pdf_bold": "Helvetica-Bold",
-             "file": "_a______.pfb", "bold_file": "_ab_____.pfb", "css": "Helvetica, Arial, sans-serif"},
+             "file": "Vera.ttf", "bold_file": "VeraBd.ttf", "scale": 0.92, "css": "Helvetica, Arial, sans-serif",
+             "thermal_css": "'DejaVu Sans', Verdana, sans-serif"},
     "serif": {"name": "Serif", "pdf": "Times-Roman", "pdf_bold": "Times-Bold",
               "file": "_er_____.pfb", "bold_file": "_eb_____.pfb", "css": "'Times New Roman', Times, serif"},
     "mono": {"name": "Typewriter", "pdf": "Courier", "pdf_bold": "Courier-Bold",
@@ -40,6 +44,14 @@ def font_choice(settings: dict | None, setting: str = "label_font") -> dict:
     """The font for label sheets ("label_font") or the label printer ("thermal_font")."""
     key = (settings or {}).get(setting)
     return FONTS[key if key in FONTS else "sans"]
+
+
+def font_css(settings: dict | None, output: str = "sheet") -> str:
+    """The nearest on-screen font to what a label sheet, or the label printer, will print."""
+    if output == "thermal":
+        font = font_choice(settings, "thermal_font")
+        return font.get("thermal_css", font["css"])
+    return font_choice(settings)["css"]
 
 
 def size_choice(settings: dict | None, setting: str = "label_text_size") -> dict:

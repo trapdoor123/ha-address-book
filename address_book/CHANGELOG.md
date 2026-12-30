@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.31
+
+- **Sharper text from the label printer.** The sans serif font is now one designed for printing in whole dots (Bitstream Vera), so every straight stroke of a letter is the same thickness. Before, strokes came out 2, 3 or 4 dots wide depending on the letter, which made the text look lumpy. Lines of text are also placed on whole dots. Letters are about the same size as before, but the shapes are a little different. Serif and Typewriter keep their designs, and label sheets are unchanged
+
 ## 0.2.30
 
 - Search boxes show a **×** to clear them whenever there's text in them, without tapping into the box first. Clearing updates the list straight away

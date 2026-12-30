@@ -262,7 +262,7 @@ def test_label_font_and_text_size_choices():
         canvas.Canvas.setFont = real
     assert ("Times-Bold", labels.CORNER_SIZE) in fonts and ("Times-Roman", 10.0) in fonts
 
-    # The label printer uses the same letter shapes, from fonts ReportLab ships.
+    # The label printer draws its own text, from fonts ReportLab ships.
     base = dict(DEFAULT_SETTINGS)
     sans = thermal.render(short, thermal.config(base))
     mono = thermal.render(short, thermal.config(base | {"thermal_font": "mono"}))

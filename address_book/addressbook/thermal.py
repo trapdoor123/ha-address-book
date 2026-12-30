@@ -40,7 +40,7 @@ SEND_LIMIT = 30 * 60.0
 CHUNK = 4096
 
 _FONT_DIR = None
-try:  # ReportLab ships the fonts (Type 1 clones of Helvetica, Times and Courier), so no system fonts are needed
+try:  # ReportLab ships the fonts (Bitstream Vera, and clones of Times and Courier), so no system fonts are needed
     import reportlab
     _FONT_DIR = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
 except ImportError:  # pragma: no cover
@@ -81,6 +81,7 @@ def config(settings: dict) -> dict:
         "text_size": settings.get("thermal_text_size") if settings.get("thermal_text_size") in SIZES else "medium",
         "font_file": font_choice(settings, "thermal_font")["file"],
         "font_bold_file": font_choice(settings, "thermal_font")["bold_file"],
+        "font_scale": font_choice(settings, "thermal_font").get("scale", 1.0),
         "max_pt": size_choice(settings, "thermal_text_size")["thermal"],
     } | {"size_text": f"{_num(num('thermal_width_mm', 20, 120))} × {_num(num('thermal_height_mm', 10, 300))} mm"}
 
@@ -102,28 +103,35 @@ def dots(mm: float, dpi: int) -> int:
 
 
 @lru_cache(maxsize=256)
-def _font(px: int, file: str = "_a______.pfb"):
+def _font(px: int, file: str = "Vera.ttf"):
     path = os.path.join(_FONT_DIR, os.path.basename(file)) if _FONT_DIR else ""
     if path and os.path.exists(path):
         try:
-            return ImageFont.truetype(path, px)
+            # Basic layout keeps every letter on a whole dot, and is the same wherever the add-on runs.
+            return ImageFont.truetype(path, px, layout_engine=ImageFont.Layout.BASIC)
         except OSError:  # pragma: no cover - a font FreeType can't read
             pass
     return ImageFont.load_default(px)
 
 
-def _fit(lines: list[str], width_px: int, height_px: int, dpi: int, file: str = "_a______.pfb",
-         max_pt: float = MAX_PT):
-    """Largest font that fits; at the smallest size, drop lines and end long ones with '…'."""
+def _px(pt: float, dpi: int, scale: float = 1.0) -> int:
+    """A text size in whole dots."""
+    return max(6, round(pt * dpi / 72 * scale))
+
+
+def _fit(lines: list[str], width_px: int, height_px: int, dpi: int, file: str = "Vera.ttf",
+         max_pt: float = MAX_PT, scale: float = 1.0):
+    """Largest font that fits; at the smallest size, drop lines and end long ones with '…'.
+    The size returned (which sets the line spacing) is before `scale`."""
     pt = max(MIN_PT, max_pt)
     while pt >= MIN_PT:
-        px = max(6, round(pt * dpi / 72))
-        font = _font(px, file)
+        px = _px(pt, dpi)
+        font = _font(_px(pt, dpi, scale), file)
         if len(lines) * px * 1.18 <= height_px and all(font.getlength(l) <= width_px for l in lines):
             return font, px, lines
         pt -= 0.5
-    px = max(6, round(MIN_PT * dpi / 72))
-    font = _font(px, file)
+    px = _px(MIN_PT, dpi)
+    font = _font(_px(MIN_PT, dpi, scale), file)
     max_lines = max(1, int(height_px // (px * 1.18)))
     out = []
     for line in lines[:max_lines]:
@@ -152,16 +160,17 @@ def render(lines: list[str], cfg: dict, outline: bool = False, corner: str = "")
     clean = label_lines(lines)
     strip = 0
     if corner:
-        cpx = max(6, round(CORNER_PT * dpi / 72))
-        draw.text((dots(cfg["width_mm"], dpi) - pad_x + ox, pad_y + oy), _safe(corner), font=_font(cpx, cfg["font_bold_file"]), fill=0,
-                  anchor="ra")
+        cpx = _px(CORNER_PT, dpi)
+        draw.text((dots(cfg["width_mm"], dpi) - pad_x + ox, pad_y + oy), _safe(corner),
+                  font=_font(_px(CORNER_PT, dpi, cfg["font_scale"]), cfg["font_bold_file"]), fill=0, anchor="ra")
         strip = round(cpx * 1.3)
     font, px, clean = _fit(clean, dots(cfg["width_mm"], dpi) - 2 * pad_x, h - 2 * pad_y - strip, dpi,
-                           cfg["font_file"], cfg["max_pt"])
+                           cfg["font_file"], cfg["max_pt"], cfg["font_scale"])
     leading = px * 1.18
     y = (h - leading * len(clean)) / 2 + oy if not strip else pad_y + strip + (h - 2 * pad_y - strip - leading * len(clean)) / 2 + oy
     for line in clean:
-        draw.text((pad_x + ox, y), line, font=font, fill=0, anchor="la")
+        # Whole dots only: a fraction would shift the letters off the grid they're hinted for.
+        draw.text((pad_x + ox, round(y)), line, font=font, fill=0, anchor="la")
         y += leading
     return img
 
